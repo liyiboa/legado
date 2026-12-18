@@ -63,6 +63,7 @@ import io.legado.app.ui.compose.component.AppUnderlineTextField
 import io.legado.app.ui.compose.platform.rememberColor
 import io.legado.app.ui.compose.platform.rememberNavigationBarPaddingValues
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.utils.ColorUtils
 import legado.ui.generated.resources.Res
@@ -117,15 +118,23 @@ fun PreferenceScreen(
     listState: LazyListState = rememberLazyListState(),
     // 替代 WindowInsets.navigationBars.asPaddingValues(): commonMain 走 expect/actual
     // Android 端等价返回 WindowInsets.navigationBars.asPaddingValues(), 其他平台返回 PaddingValues(0)
-    contentPadding: PaddingValues = rememberNavigationBarPaddingValues(),
+    // null = 默认避让系统导航栏 + 主界面悬浮底栏 (LocalMainBottomBarInset)
+    contentPadding: PaddingValues? = null,
     columns: GridCells? = null,
     content: PreferenceScope.() -> Unit,
 ) {
+    val navPadding = rememberNavigationBarPaddingValues()
+    val mainBottomInset = LocalMainBottomBarInset.current
+    val resolvedPadding = contentPadding ?: if (mainBottomInset.value > 0f) {
+        PaddingValues(bottom = navPadding.calculateBottomPadding() + mainBottomInset)
+    } else {
+        navPadding
+    }
     if (columns == null) {
         LazyColumn(
             modifier = modifier.fillMaxSize(),
             state = listState,
-            contentPadding = contentPadding,
+            contentPadding = resolvedPadding,
         ) {
             ListPreferenceScope(this).content()
         }
@@ -133,7 +142,7 @@ fun PreferenceScreen(
         LazyVerticalGrid(
             columns = columns,
             modifier = modifier.fillMaxSize(),
-            contentPadding = contentPadding,
+            contentPadding = resolvedPadding,
         ) {
             GridPreferenceScope(this).content()
         }

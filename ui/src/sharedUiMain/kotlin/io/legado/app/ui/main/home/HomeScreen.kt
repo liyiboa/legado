@@ -57,6 +57,7 @@ import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.launch
 import legado.ui.generated.resources.Res
@@ -412,6 +413,7 @@ private fun HomeTabPage(
             }
         }
     }
+    val bottomInset = LocalMainBottomBarInset.current
     val pullState = rememberPullToRefreshState()
     val isRefreshing = sections.any { section ->
         state.sectionLoading[homeSectionKey(tabTitle, section.id)] == true
@@ -429,7 +431,7 @@ private fun HomeTabPage(
             columns = rememberResponsiveColumns(2),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault),
+            contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomInset),
         ) {
             sections.forEach { section ->
                 if (section.style == HomeSection.STYLE_INFINITE_GRID) {

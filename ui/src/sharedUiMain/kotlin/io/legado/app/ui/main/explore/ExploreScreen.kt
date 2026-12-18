@@ -66,6 +66,7 @@ import io.legado.app.ui.compose.component.toGridPackSpec
 import io.legado.app.ui.compose.platform.rememberNavigationBarPaddingValues
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.delay
@@ -244,6 +245,8 @@ fun ExploreScreen(
     } else {
         0.dp
     }
+    // 悬浮底栏压在列表上方: 列表底部再让出胶囊高度 + 底部留白, 末项可滚出底栏
+    val mainBottomInset = LocalMainBottomBarInset.current
     Column(Modifier.fillMaxSize()) {
         ExploreTitleBar(
             searchKey = state.searchKey,
@@ -268,7 +271,7 @@ fun ExploreScreen(
                 contentPadding = PaddingValues(
                     start = DesignTokens.spacingMd,
                     end = DesignTokens.spacingMd,
-                    bottom = navBarBottom
+                    bottom = navBarBottom + mainBottomInset
                 ),
             ) {
                 if (pinned.isNotEmpty()) {

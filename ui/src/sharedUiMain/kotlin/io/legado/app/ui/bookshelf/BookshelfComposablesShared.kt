@@ -68,6 +68,7 @@ import io.legado.app.ui.root.rememberSharedCoverSourceBinding
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.utils.toTimeAgo
@@ -324,6 +325,7 @@ fun ShelfBooksContent(
 ) {
     val colors = AppTheme.colors
     val pullState = rememberPullToRefreshState()
+    val bottomBarInset = LocalMainBottomBarInset.current
     // 全表扫描, 别每次重组都跑一遍 (书架上千本时很贵); 无人刷新时直接短路
     val isRefreshing = remember(items, refreshingUrls) {
         refreshingUrls.isNotEmpty() && items.any { item ->
@@ -375,7 +377,7 @@ fun ShelfBooksContent(
                 columns = rememberResponsiveColumns(1),
                 state = scroll.list,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault),
+                contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomBarInset),
             ) {
                 items(items, key = ::shelfItemKey, contentType = ::shelfItemType) { item ->
                     val itemModifier = if (eInk) Modifier else Modifier.animateItem()
@@ -415,7 +417,7 @@ fun ShelfBooksContent(
                 columns = shelfGridCells(spec),
                 state = scroll.grid,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault),
+                contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomBarInset),
             ) {
                 items(items, key = ::shelfItemKey, contentType = ::shelfItemType) { item ->
                     val itemModifier = if (eInk) Modifier else Modifier.animateItem()
@@ -454,7 +456,7 @@ fun ShelfBooksContent(
                         columns = rememberResponsiveStaggeredGridColumns(spec.cols),
                         state = scroll.staggered,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault),
+                        contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomBarInset),
                     ) {
                         items(items, key = ::shelfItemKey, contentType = ::shelfItemType) { item ->
                             val itemModifier = if (eInk) Modifier else Modifier.animateItem()
@@ -486,7 +488,7 @@ fun ShelfBooksContent(
                         columns = shelfGridCells(spec),
                         state = scroll.grid,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault),
+                        contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomBarInset),
                     ) {
                         items(items, key = ::shelfItemKey, contentType = ::shelfItemType) { item ->
                             val itemModifier = if (eInk) Modifier else Modifier.animateItem()

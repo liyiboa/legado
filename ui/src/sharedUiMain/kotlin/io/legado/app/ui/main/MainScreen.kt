@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -56,7 +57,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import io.legado.app.constant.BottomNavTag
@@ -66,7 +69,10 @@ import io.legado.app.ui.compose.component.pagerPageFocus
 import io.legado.app.ui.compose.component.rememberPagerHandoffFlingBehavior
 import io.legado.app.ui.compose.component.rememberPagerHandoffNestedScrollConnection
 import io.legado.app.ui.compose.component.rememberPagerHandoffSettledState
+import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
+import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 
@@ -202,7 +208,8 @@ fun MainScreen(
             )
             pager(Modifier.fillMaxHeight().weight(1f))
         }
-    } else {
+    } else if (LocalEInk.current) {
+        // E-Ink 模式保留原平直白底底栏 (无模糊/阴影/按压涟漪)
         Column(Modifier.fillMaxSize()) {
             pager(Modifier.fillMaxWidth().weight(1f))
             MainBottomBar(
@@ -213,6 +220,43 @@ fun MainScreen(
                 iconSize = bottomBarIconSize,
                 barHeight = bottomBarHeight,
                 labelMode = bottomBarLabelMode,
+            )
+        }
+    } else {
+        // 悬浮液态玻璃底栏 (YunX 同款): 内容铺满整屏, 底栏悬浮叠在内容之上并实时模糊
+        // 其后方内容; 各 tab 列表通过 LocalMainBottomBarInset 让出底部空间, 末项不被压住。
+        val metrics = rememberFloatingBottomBarMetrics(
+            barHeight = bottomBarHeight,
+            barLabelMode = bottomBarLabelMode,
+            tabCount = visibleTags.size,
+        )
+        val backdrop = rememberMainBackdrop()
+        val hasBgImage = !LocalThemeStoreProvider.current.bgImagePath.isNullOrBlank()
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .captureMainBackdrop(
+                        backdrop = backdrop,
+                        backgroundColor = if (hasBgImage) Color.Transparent else AppTheme.colors.background,
+                    ),
+            ) {
+                CompositionLocalProvider(
+                    LocalMainBottomBarInset provides metrics.contentBottomInset(),
+                ) {
+                    pager(Modifier.fillMaxSize())
+                }
+            }
+            MainFloatingBottomBar(
+                tags = visibleTags,
+                selectedIndex = pagerState.currentPage,
+                onSelect = onSelectPage,
+                onReselect = onReselect,
+                iconSize = bottomBarIconSize,
+                barHeight = bottomBarHeight,
+                labelMode = bottomBarLabelMode,
+                backdrop = backdrop,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
