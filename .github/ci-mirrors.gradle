@@ -1,14 +1,12 @@
-// CI-only init script: prefer Maven Central mirrors before upstream repositories to avoid
+// CI-only init script: prefer Google's Maven Central mirror before upstream repositories to avoid
 // GitHub-hosted runner HTTP 429 rate limits from repo.maven.apache.org.
 def mirrorUrls = [
     'https://maven-central.storage-download.googleapis.com/maven2/',
-    'https://maven.aliyun.com/repository/public',
 ]
 
 beforeSettings { settings ->
     settings.pluginManagement.repositories {
         mirrorUrls.each { u -> maven { url = uri(u) } }
-        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
     }
     settings.dependencyResolutionManagement.repositories {
         mirrorUrls.each { u -> maven { url = uri(u) } }
