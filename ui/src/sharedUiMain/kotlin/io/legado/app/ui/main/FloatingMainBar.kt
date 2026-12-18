@@ -130,8 +130,8 @@ internal data class FloatingBottomBarMetrics(
 /** 底栏左右留白 (比 YunX 32dp 略宽一点, 胶囊横向更收窄)。 */
 private val BarHorizontalPadding = 34.dp
 
-/** 悬浮胶囊最小高度 (图标 + 文字; 比 YunX 64dp 略高, 上下更宽松)。 */
-private val FloatingBarMinHeight = 66.dp
+/** 悬浮胶囊最小高度 (图标 + 文字; 对齐 YunX 64dp)。 */
+private val FloatingBarMinHeight = 64.dp
 
 /** 胶囊与选中透镜的内边距 (YunX: 64dp 胶囊内嵌 56dp 透镜)。 */
 private val BarInnerPadding = 4.dp
@@ -159,7 +159,7 @@ internal fun rememberFloatingBottomBarMetrics(
         navBottomDp >= 28.dp -> navBottomDp
         else -> navBottomDp + 4.dp
     }
-    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 66dp
+    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 64dp
     val capsuleHeight = maxOf(barHeight.dp, FloatingBarMinHeight)
     return remember(capsuleHeight, bottomMargin) {
         FloatingBottomBarMetrics(capsuleHeight, bottomMargin)
@@ -422,7 +422,7 @@ internal fun MainFloatingBottomBar(
 
     val innerPadPx = with(density) { BarInnerPadding.toPx() }
     val rubberBandPx = with(density) { 4.dp.toPx() }
-    val barPressExtraPx = with(density) { 16.dp.toPx() }
+    val barPressExtraPx = with(density) { 8.dp.toPx() }
     val blurRadiusPx = with(density) { 4.dp.toPx() }
     val barRefractionHeightPx = with(density) { 24.dp.toPx() }
     val barRefractionAmountPx = with(density) { 24.dp.toPx() }
@@ -656,7 +656,7 @@ internal fun MainFloatingBottomBar(
                         showLabel = true,
                         iconSize = iconSize,
                         tint = colors.accent,
-                        scaleProvider = { lerp(1f, 1.2f, effectivePressProvider()) },
+                        scaleProvider = { lerp(1f, 1.1f, effectivePressProvider()) },
                     )
                 }
             }
@@ -826,7 +826,7 @@ private fun DrawScope.drawGlassLens(
         null
     }
 
-    val lensScale = lerp(1f, 78f / 56f, press)
+    val lensScale = lerp(1f, 66f / 56f, press)
     val lensCenter = Offset(lensLeftVisual + lensW / 2f, lensTop + lensH / 2f)
     val pillPath = Path().apply {
         addRoundRect(
