@@ -257,6 +257,10 @@ fun MainScreen(
                 labelMode = bottomBarLabelMode,
                 backdrop = backdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                pagePositionProvider = {
+                    pagerState.currentPage + pagerState.currentPageOffsetFraction
+                },
+                pagerScrollProvider = { pagerState.isScrollInProgress },
             )
         }
     }
