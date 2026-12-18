@@ -113,6 +113,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 /** 主界面内容区底部需要让出的额外高度 (悬浮底栏压在内容上方时由各 tab 列表消费)。 */
@@ -128,8 +130,8 @@ internal data class FloatingBottomBarMetrics(
 /** 底栏左右留白 (比 YunX 32dp 略宽一点, 胶囊横向更收窄)。 */
 private val BarHorizontalPadding = 40.dp
 
-/** 悬浮胶囊最小高度 (图标 + 文字, 比 YunX 64dp 上下略宽一点)。 */
-private val FloatingBarMinHeight = 72.dp
+/** 悬浮胶囊最小高度 (图标 + 文字; 比 YunX 64dp 略高, 上下更宽松)。 */
+private val FloatingBarMinHeight = 68.dp
 
 /** 胶囊与选中透镜的内边距 (YunX: 64dp 胶囊内嵌 56dp 透镜)。 */
 private val BarInnerPadding = 4.dp
@@ -157,7 +159,7 @@ internal fun rememberFloatingBottomBarMetrics(
         navBottomDp >= 28.dp -> navBottomDp
         else -> navBottomDp + 4.dp
     }
-    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 72dp (上下更宽松)
+    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 68dp
     val capsuleHeight = maxOf(barHeight.dp, FloatingBarMinHeight)
     return remember(capsuleHeight, bottomMargin) {
         FloatingBottomBarMetrics(capsuleHeight, bottomMargin)
@@ -999,7 +1001,11 @@ private class FloatingBarAnimator(
 
     private val valueSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
     private val pressSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
-    private val dragReturnSpec = spring(dampingRatio = 1f, stiffness = 300f, visibilityThreshold = 0.5f)
+
+    // 松手回弹时长缩短为原来的 4/5: 过阻尼弹簧周期 T ∝ 1/sqrt(stiffness), 刚度按 1/0.64 放大
+    private val releaseValueSpec = spring(dampingRatio = 1f, stiffness = 1562.5f, visibilityThreshold = 0.001f)
+    private val releasePressSpec = spring(dampingRatio = 1f, stiffness = 1562.5f, visibilityThreshold = 0.001f)
+    private val dragReturnSpec = spring(dampingRatio = 1f, stiffness = 468.75f, visibilityThreshold = 0.5f)
 
     private fun maxIndex(): Int = (tabCount - 1).coerceAtLeast(0)
 
@@ -1095,10 +1101,16 @@ private class FloatingBarAnimator(
         releaseJob?.cancel()
         scope.launch { dragOffset.animateTo(0f, dragReturnSpec) }
         releaseJob = scope.launch {
-            // 松手后透镜必须弹回最近的页面整数位置 (不能停在手指停下的分数位置)
-            value.animateTo(targetIndex.toFloat(), valueSpec)
-            // 透镜滑到位后再收起按压态 (图标从 1.2 回到 1.0)
-            press.animateTo(0f, pressSpec)
+            val target = targetIndex.toFloat()
+            // 松手后透镜弹回最近页面整数位; 刚度已放大到 1.5625x, 时长约为原来的 4/5
+            launch { value.animateTo(target, releaseValueSpec) }
+            // 不等透镜完全停稳: 剩余距离 < 0.04 个 tab 时就开始收起按压态, 避免视觉悬停
+            if (abs(value.value - target) > 0.04f) {
+                withTimeoutOrNull(260L) {
+                    snapshotFlow { value.value }.first { abs(it - target) <= 0.04f }
+                }
+            }
+            press.animateTo(0f, releasePressSpec)
         }
     }
 }
