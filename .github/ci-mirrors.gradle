@@ -1,0 +1,35 @@
+// CI-only init script: prefer Maven Central mirrors before upstream repositories to avoid
+// GitHub-hosted runner HTTP 429 rate limits from repo.maven.apache.org.
+def mirrorUrls = [
+    'https://maven-central.storage-download.googleapis.com/maven2/',
+    'https://maven.aliyun.com/repository/public',
+]
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        mirrorUrls.each { u -> maven { url = uri(u) } }
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+    }
+    settings.dependencyResolutionManagement.repositories {
+        mirrorUrls.each { u -> maven { url = uri(u) } }
+    }
+}
+
+beforeProject { project ->
+    project.buildscript.repositories {
+        mirrorUrls.each { u -> maven { url = uri(u) } }
+    }
+}
+
+settingsEvaluated { settings ->
+    // Project-level repositories are only allowed when the build does not enforce
+    // RepositoriesMode.FAIL_ON_PROJECT_REPOS (e.g. included :build-logic).
+    if (settings.dependencyResolutionManagement.repositoriesMode.get() !=
+        org.gradle.api.initialization.resolve.RepositoriesMode.FAIL_ON_PROJECT_REPOS) {
+        settings.gradle.allprojects { p ->
+            p.repositories {
+                mirrorUrls.each { u -> maven { url = uri(u) } }
+            }
+        }
+    }
+}

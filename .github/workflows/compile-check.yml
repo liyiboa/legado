@@ -28,7 +28,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --console=plain --stacktrace
+        run: ./gradlew :app:assembleDebug --console=plain --stacktrace --init-script .github/ci-mirrors.gradle
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
