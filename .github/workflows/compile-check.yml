@@ -27,38 +27,39 @@ jobs:
           java-version: 21
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
-      - name: Build debug APK
+      - name: Build R8 release APK
         run: |
+          VERSION="3.$(date -d '8 hour' -u +%y.%m%d%H%M)"
           for attempt in 1 2 3; do
-            if ./gradlew :app:assembleDebug --console=plain --stacktrace --init-script .github/ci-mirrors.gradle; then
+            if ./gradlew :app:assembleAppRelease -PappVersion="$VERSION" --console=plain --stacktrace --init-script .github/ci-mirrors.gradle; then
               exit 0
             fi
-            echo "Build attempt $attempt failed; retrying configuration/dependency resolution..."
+            echo "R8 release build attempt $attempt failed; retrying..."
             sleep 15
           done
           exit 1
-      - name: Upload debug APK
+      - name: Upload R8 release APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: legado-debug-apk
+          name: legado-r8-release-apk
           path: |
             app/build/outputs/renamed-apks/**/*.apk
             app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Publish debug APK to Releases
+      - name: Publish R8 release APK to Releases
         if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p release-assets
-          cp app/build/outputs/renamed-apks/appDebug/arm64.apk release-assets/legado-debug-arm64.apk
-          cp app/build/outputs/renamed-apks/appDebug/all.apk release-assets/legado-debug-universal.apk
-          cp app/build/outputs/renamed-apks/appDebug/armv7.apk release-assets/legado-debug-armv7.apk
-          gh release delete debug-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create debug-latest release-assets/*.apk \
-            --title "Legado Debug APK (floating glass bar)" \
-            --notes "Automated debug build ${GITHUB_SHA}" \
+          cp app/build/outputs/renamed-apks/appRelease/arm64.apk release-assets/legado-r8-arm64.apk
+          cp app/build/outputs/renamed-apks/appRelease/all.apk release-assets/legado-r8-universal.apk
+          cp app/build/outputs/renamed-apks/appRelease/armv7.apk release-assets/legado-r8-armv7.apk
+          gh release delete r8-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create r8-latest release-assets/*.apk \
+            --title "Legado R8 Release (floating glass bar)" \
+            --notes "Automated R8 release build ${GITHUB_SHA}" \
             --latest
 
   desktop-compile:
