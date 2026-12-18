@@ -46,8 +46,8 @@ jobs:
             app/build/outputs/renamed-apks/**/*.apk
             app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Publish debug APK release
-        if: success() && github.event_name == 'push'
+      - name: Publish debug APK to Releases
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
