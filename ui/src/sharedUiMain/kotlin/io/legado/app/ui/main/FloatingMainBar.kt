@@ -1,18 +1,19 @@
 package io.legado.app.ui.main
 
 /*
- * 悬浮液态玻璃底栏 (移植自 YunX / BakaSU 的 FloatingBottomBar 视觉与交互):
+ * 主界面液态玻璃悬浮底栏 (对齐 YunX 的 FloatingMainBar 视觉与交互):
  *
- * - 底栏不再贴着内容区底边, 而是悬浮在内容之上的一颗胶囊 (内容可滚到胶囊下方,
- *   胶囊通过捕获内容层做实时背景模糊, 叠半透明染色 + 顶部高光 + 1dp 渐变描边);
- * - 选中项是一块滑动的透镜 pill: 切换 tab 弹簧滑入, 按压时放大到按压比例,
- *   拖动时跟手移动并带横向 rubber-band 位移, 松手后弹回;
- * - 点按/左右拖动都能切 tab (拖动松手才提交, 点按当前项触发双击 reselect);
- * - 按压缩放: 整条胶囊 1 + 16dp/宽度, 透镜内图标 1 → 1.2;
- * - 按压高光跟随手指 (径向白色 Plus 叠加)。
+ * - 悬浮胶囊: 内容层实时录制 → 提高饱和 (1.5) → 轻模糊 (4dp) → 圆角透镜折射 (24dp/24dp),
+ *   叠 40% 主题容器色 + 顶部亮/底部淡的 1dp 渐变描边; 无阴影 (与 YunX 一致);
+ * - 选中透镜: 隐藏一份全强调色图标行 (按压时整体放大 1.0 → 1.2) 与玻璃背景合成后,
+ *   经第二层折射 (10dp/14dp, depthEffect + 0.5 色散) 放大显示 (按压 56 → 78 比例 = 1.3929x),
+ *   空闲时是黑/白 10% 的中性底, 按压淡出并叠黑色 3% + 内阴影;
+ * - 拖动: 整条胶囊横向 rubber-band 位移 (±4dp), 选中透镜跟手弹簧滑动并放大;
+ * - 点按/拖动都能切 tab; 点击当前 tab 触发 reselect (保留 legado 双击滚顶语义);
+ * - 按压高光: 3% 白色 Plus + 以透镜中心为圆心的 6% 白色径向光 (半径 = 短边 × 1.2);
+ * - 不支持 AGSL/SkSL RuntimeShader 的平台走 YunX 同款纯色兜底 (不透明胶囊 + 15% 强调色选中底)。
  *
- * E-Ink 模式不走本组件 (MainScreen 保留原平直白底 MainBottomBar)。
- * 平台不支持 RenderEffect (Android <12) 时自动降级为高不透明度毛玻璃染色, 交互不变。
+ * E-Ink 模式不走本组件, MainScreen 保留原平直白底 MainBottomBar。
  */
 
 import androidx.compose.animation.core.Animatable
@@ -42,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,26 +53,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RenderEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -89,30 +87,32 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
+import io.legado.app.constant.BottomNavTag
 import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.rememberPainter
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.rememberVisibleNavigationBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
-import io.legado.app.ui.root.LocalPlatformCapabilities
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -171,7 +171,7 @@ internal fun FloatingBottomBarMetrics.contentBottomInset(): Dp =
 
 /**
  * 主内容层捕获器: 由内容容器挂 [captureMainBackdrop] 录制到 [layer],
- * 悬浮底栏在绘制时实时采样 [layer] (带偏移对齐 + 模糊) 作为玻璃背景。
+ * 悬浮底栏在绘制时实时采样 [layer] (带偏移对齐 + 模糊/折射) 作为玻璃背景。
  */
 @Stable
 internal class MainBackdrop(
@@ -252,6 +252,71 @@ private class CaptureBackdropNode(
     }
 }
 
+/** 隐藏图标行 (透镜用全强调色副本) 的内容录制层。 */
+@Stable
+private class LensIconsBackdrop(
+    val layer: GraphicsLayer,
+) {
+    var originInWindow: Offset? by mutableStateOf(null)
+    var hasContent: Boolean = false
+}
+
+@Composable
+private fun rememberLensIconsBackdrop(): LensIconsBackdrop {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { LensIconsBackdrop(layer) }
+}
+
+private fun Modifier.captureLensIcons(backdrop: LensIconsBackdrop): Modifier =
+    then(LensIconsElement(backdrop))
+
+private class LensIconsElement(
+    val backdrop: LensIconsBackdrop,
+) : ModifierNodeElement<LensIconsNode>() {
+    override fun create(): LensIconsNode = LensIconsNode(backdrop)
+
+    override fun update(node: LensIconsNode) {
+        node.backdrop = backdrop
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "captureLensIcons"
+        properties["backdrop"] = backdrop
+    }
+
+    override fun equals(other: Any?): Boolean = other is LensIconsElement && other.backdrop == backdrop
+
+    override fun hashCode(): Int = backdrop.hashCode()
+}
+
+private class LensIconsNode(
+    var backdrop: LensIconsBackdrop,
+) : Modifier.Node(),
+    DrawModifierNode,
+    GlobalPositionAwareModifierNode {
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val contentScope = this
+        backdrop.layer.record {
+            with(contentScope) { drawContent() }
+        }
+        backdrop.hasContent = true
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        if (coordinates.isAttached) {
+            backdrop.originInWindow = coordinates.positionInWindow()
+        }
+    }
+
+    override fun onDetach() {
+        backdrop.originInWindow = null
+        backdrop.hasContent = false
+    }
+}
+
 /**
  * 悬浮玻璃底栏。
  *
@@ -279,7 +344,7 @@ internal fun MainFloatingBottomBar(
     val colors = rememberMainNavColors()
     val themeStore = LocalThemeStoreProvider.current
     val isDark = AppTheme.colors.isDark
-    val blurSupported = LocalPlatformCapabilities.current.drawBlurSupported
+    val glassSupported = isGlassLiquidSupported()
     val density = LocalDensity.current
     val metrics = rememberFloatingBottomBarMetrics(barHeight, labelMode, tags.size)
     val capsuleHeight = metrics.capsuleHeight
@@ -303,40 +368,36 @@ internal fun MainFloatingBottomBar(
         animator.syncFromProp(selectedIndex)
     }
 
-    val lensIndex by remember(animator, tags.size) {
-        derivedStateOf {
-            animator.value.value.roundToInt().coerceIn(0, (tags.size - 1).coerceAtLeast(0))
-        }
-    }
-    val pressed by remember(animator) {
-        derivedStateOf { animator.press.value > 0.01f }
-    }
-
-    // 玻璃配色: 主题底色向白色提亮 (浅色磨砂白 / 深色微提亮), 叠半透明
+    // 主题容器色近似 MIUIX surfaceContainer: 浅色偏白磨砂 / 深色底微提亮
     val opaqueBase = themeStore.backgroundColor.copy(alpha = 1f)
-    val glassTint = if (isDark) {
+    val surfaceContainer = if (isDark) {
         lerpColor(opaqueBase, Color.White, 0.08f)
     } else {
-        lerpColor(opaqueBase, Color.White, 0.58f)
+        lerpColor(opaqueBase, Color.White, 0.72f)
     }
-    val containerColor = glassTint.copy(alpha = if (blurSupported) 0.56f else 0.94f)
+    val containerColor = if (glassSupported) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
 
-    val dashDp = with(density) { 16.dp.toPx() }
     val innerPadPx = with(density) { BarInnerPadding.toPx() }
     val rubberBandPx = with(density) { 4.dp.toPx() }
-    val blurRadiusPx = with(density) { 12.dp.toPx() }
-    val blurEffect: RenderEffect? = remember(blurRadiusPx, blurSupported) {
-        if (blurSupported) {
-            BlurEffect(radiusX = blurRadiusPx, radiusY = blurRadiusPx, edgeTreatment = TileMode.Clamp)
-        } else {
-            null
-        }
-    }
-    val glassLayer = rememberGraphicsLayer()
+    val barPressExtraPx = with(density) { 16.dp.toPx() }
+    val blurRadiusPx = with(density) { 4.dp.toPx() }
+    val barRefractionHeightPx = with(density) { 24.dp.toPx() }
+    val barRefractionAmountPx = with(density) { 24.dp.toPx() }
+    val lensRefractionHeightPx = with(density) { 10.dp.toPx() }
+    val lensRefractionAmountPx = with(density) { 14.dp.toPx() }
+    val barPadPx = ceil(barRefractionAmountPx).toInt() + 2
+    val lensPadPx = ceil(lensRefractionAmountPx).toInt() + 2
+    val lensHeightPx = with(density) { (capsuleHeight - BarInnerPadding * 2).toPx() }
+    val innerShadowHeightPx = with(density) { 8.dp.toPx() }
+    val rimStrokePx = with(density) { 1.dp.toPx() }
+
+    val barBackdropLayer = rememberGraphicsLayer()
+    val lensInputLayer = rememberGraphicsLayer()
+    val iconsBackdrop = rememberLensIconsBackdrop()
+
     var totalWidthPx by remember { mutableFloatStateOf(0f) }
     var capsuleOrigin by remember { mutableStateOf<Offset?>(null) }
-    val tabWidthPx = if (tags.isEmpty()) 0f else totalWidthPx / tags.size
-    val lensHeightPx = with(density) { (capsuleHeight - BarInnerPadding * 2).toPx() }
+    val tabWidthPx = if (tags.isEmpty()) 0f else (totalWidthPx - innerPadPx * 2f) / tags.size
 
     Box(
         modifier = modifier.padding(
@@ -344,8 +405,9 @@ internal fun MainFloatingBottomBar(
             end = BarHorizontalPadding,
             bottom = metrics.bottomMargin,
         ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopStart,
     ) {
+        // 胶囊主体 (背景 + 可见图标 + 隐藏图标副本), 按压缩放 1 + 16dp/宽度, 拖动时整体 rubber-band 偏移
         Box(
             Modifier
                 .fillMaxWidth()
@@ -355,134 +417,116 @@ internal fun MainFloatingBottomBar(
                         capsuleOrigin = coords.positionInWindow()
                     }
                 }
-                // 按压时整条胶囊轻微放大 (1 + 16dp / 胶囊宽度)
                 .graphicsLayer {
                     val press = animator.press.value
-                    val s = 1f + dashDp / size.width.toFloat().coerceAtLeast(1f) * press
+                    translationX = panelOffsetPx(
+                        dragOffset = animator.dragOffset.value,
+                        totalWidthPx = totalWidthPx,
+                        rubberBandPx = rubberBandPx,
+                    )
+                    val s = if (glassSupported) {
+                        1f + barPressExtraPx / size.width.toFloat().coerceAtLeast(1f) * press
+                    } else {
+                        1f
+                    }
                     scaleX = s
                     scaleY = s
                 }
-                .then(
-                    if (blurSupported) {
-                        Modifier.shadow(elevation = 10.dp, shape = CircleShape, clip = false)
-                    } else {
-                        Modifier
-                    },
-                )
                 .clip(CircleShape)
                 .drawBehind {
                     val press = animator.press.value
                     val lensValue = animator.value.value
-                    val dragOffset = animator.dragOffset.value
-                    val panelOffset = panelOffsetPx(
-                        dragOffset = dragOffset,
-                        totalWidthPx = totalWidthPx,
-                        rubberBandPx = rubberBandPx,
-                    )
 
-                    // 1) 实时背景模糊 (内容层 → 胶囊带 padding 的玻璃层 → 裁剪到胶囊)
-                    if (blurEffect != null) {
-                        drawGlassBackdrop(
-                            backdrop = backdrop,
-                            glassLayer = glassLayer,
-                            blurEffect = blurEffect,
-                            blurRadiusPx = blurRadiusPx,
-                            capsuleOrigin = capsuleOrigin,
+                    if (glassSupported) {
+                        val contentOrigin = backdrop.originInWindow
+                        val capsuleOriginNow = capsuleOrigin
+                        if (backdrop.hasContent && contentOrigin != null && capsuleOriginNow != null) {
+                            val delta = contentOrigin - capsuleOriginNow
+                            val layerW = size.width.roundToInt() + barPadPx * 2
+                            val layerH = size.height.roundToInt() + barPadPx * 2
+                            val effect = createGlassBarEffect(
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                paddingPx = barPadPx.toFloat(),
+                                cornerRadiusPx = size.height / 2f,
+                                blurRadiusPx = blurRadiusPx,
+                                saturation = 1.5f,
+                                refractionHeightPx = barRefractionHeightPx,
+                                refractionAmountPx = barRefractionAmountPx,
+                            )
+                            if (effect != null) {
+                                barBackdropLayer.renderEffect = effect
+                                barBackdropLayer.record(IntSize(layerW, layerH)) {
+                                    translate(barPadPx + delta.x, barPadPx + delta.y) {
+                                        drawLayer(backdrop.layer)
+                                    }
+                                }
+                                translate(-barPadPx.toFloat(), -barPadPx.toFloat()) {
+                                    drawLayer(barBackdropLayer)
+                                }
+                            }
+                        }
+                        // 40% 表面容器染色
+                        drawRoundRect(
+                            color = containerColor,
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                         )
-                    }
-
-                    // 2) 毛玻璃染色 + 纵向玻璃高光
-                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
-                    drawRoundRect(color = containerColor, cornerRadius = radius)
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isDark) 0.10f else 0.34f),
-                                Color.White.copy(alpha = 0.02f),
-                                Color.Black.copy(alpha = if (isDark) 0.14f else 0.04f),
-                            ),
-                            startY = 0f,
-                            endY = size.height,
-                        ),
-                        cornerRadius = radius,
-                    )
-
-                    // 3) 按压高光 (跟随手指的径向白 + 3% 整体提亮, Plus 叠加)
-                    if (press > 0.001f) {
-                        drawRect(
-                            color = Color.White.copy(alpha = 0.03f * press),
-                            blendMode = BlendMode.Plus,
-                        )
-                        val center = Offset(
-                            x = (animator.touchX + innerPadPx).fastCoerceIn(0f, size.width),
-                            y = (animator.touchY + innerPadPx).fastCoerceIn(0f, size.height),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.10f * press),
-                                    Color.Transparent,
+                        // 按压高光: 3% 白色 Plus + 以选中透镜中心为圆心的 6% 径向光
+                        if (press > 0.001f) {
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.03f * press),
+                                blendMode = BlendMode.Plus,
+                            )
+                            val glow = Color.White.copy(alpha = 0.06f * press)
+                            val center = Offset(
+                                x = innerPadPx + (lensValue + 0.5f) * tabWidthPx,
+                                y = size.height / 2f,
+                            )
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(glow, glow, Color.Transparent),
+                                    center = center,
+                                    radius = size.minDimension * 1.2f,
                                 ),
-                                center = center,
-                                radius = size.minDimension * 1.2f,
+                                blendMode = BlendMode.Plus,
+                            )
+                        }
+                        // 玻璃胶囊 1dp 渐变描边 (顶部亮、底部淡)
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isDark) 0.22f else 0.45f),
+                                    Color.White.copy(alpha = if (isDark) 0.03f else 0.10f),
+                                ),
+                                startY = 0f,
+                                endY = size.height,
                             ),
-                            blendMode = BlendMode.Plus,
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                            style = Stroke(width = rimStrokePx),
+                        )
+                    } else {
+                        // 无 RuntimeShader: YunX 同款不透明胶囊兜底
+                        drawRoundRect(
+                            color = containerColor,
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                         )
                     }
-
-                    // 4) 选中透镜 pill: 弹簧位置 + 按压放大 (56 → 78dp 比例) + 内阴影
-                    if (tabWidthPx > 0f) {
-                        drawLensPill(
-                            tabWidthPx = tabWidthPx,
-                            lensHeightPx = lensHeightPx,
-                            innerPadPx = innerPadPx,
-                            lensValue = lensValue,
-                            panelOffset = panelOffset,
-                            press = press,
-                            isDark = isDark,
-                        )
-                    }
-
-                    // 5) 玻璃边缘 1dp 渐变描边 (顶部亮、底部淡)
-                    val stroke = 1.dp.toPx()
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isDark) 0.24f else 0.56f),
-                                Color.White.copy(alpha = if (isDark) 0.03f else 0.12f),
-                            ),
-                            startY = 0f,
-                            endY = size.height,
-                        ),
-                        topLeft = Offset(stroke / 2f, stroke / 2f),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        cornerRadius = CornerRadius(
-                            (size.height - stroke) / 2f,
-                            (size.height - stroke) / 2f,
-                        ),
-                        style = Stroke(width = stroke),
-                    )
                 },
+            contentAlignment = Alignment.TopStart,
         ) {
-            val activeIndex = if (pressed) lensIndex else selectedIndex
+            // 可见导航行 (正常配色: 选中 accent / 未选 item)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(BarInnerPadding)
-                    .graphicsLayer {
-                        translationX = panelOffsetPx(
-                            dragOffset = animator.dragOffset.value,
-                            totalWidthPx = totalWidthPx,
-                            rubberBandPx = rubberBandPx,
-                        )
-                    }
                     .onGloballyPositioned { coords ->
                         val width = coords.size.width.toFloat()
-                        if (width > 0f && width != totalWidthPx) {
-                            totalWidthPx = width
-                            animator.tabWidthPx = width / tags.size.coerceAtLeast(1)
+                        if (width > 0f) {
+                            if (width != totalWidthPx) totalWidthPx = width
+                            animator.contentInsetPx = innerPadPx
+                            animator.tabWidthPx = (width - innerPadPx * 2f) / tags.size.coerceAtLeast(1)
                         }
                     }
+                    .selectableGroup()
                     .pointerInput(animator) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -505,10 +549,10 @@ internal fun MainFloatingBottomBar(
                                         slopAccum += dx
                                         if (abs(slopAccum) > viewConfiguration.touchSlop) {
                                             dragging = true
-                                            animator.onDrag(change.position, slopAccum)
+                                            animator.onDrag(slopAccum)
                                         }
                                     } else {
-                                        animator.onDrag(change.position, dx)
+                                        animator.onDrag(dx)
                                     }
                                     if (dragging) change.consume()
                                 }
@@ -519,26 +563,18 @@ internal fun MainFloatingBottomBar(
                             if (completed) animator.onUp() else animator.onCancel()
                         }
                     }
-                    .selectableGroup(),
+                    .padding(BarInnerPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tags.forEachIndexed { index, tag ->
                     val selected = index == selectedIndex
-                    val active = index == selectedIndex || (pressed && index == activeIndex)
                     val showLabel = showNavLabel(labelMode, selected, tags.size)
                     FloatingBarItem(
                         tag = tag,
                         selected = selected,
-                        tint = if (active) colors.accent else colors.item,
+                        tint = if (selected) colors.accent else colors.item,
                         showLabel = showLabel,
                         iconSize = iconSize,
-                        scaleProvider = {
-                            if (pressed && index == activeIndex) {
-                                1f + 0.2f * animator.press.value
-                            } else {
-                                1f
-                            }
-                        },
                         onItemClick = {
                             if (selected) {
                                 currentOnReselect(tag)
@@ -550,7 +586,63 @@ internal fun MainFloatingBottomBar(
                     )
                 }
             }
+
+            // 隐藏的全强调色图标行: 录制进 iconsBackdrop 供选中透镜采样放大
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(capsuleHeight)
+                    .padding(vertical = BarInnerPadding)
+                    .alpha(0f)
+                    .captureLensIcons(iconsBackdrop)
+                    .padding(horizontal = BarInnerPadding)
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tags.forEachIndexed { index, tag ->
+                    val selected = index == selectedIndex
+                    LensBarItem(
+                        tag = tag,
+                        selected = selected,
+                        showLabel = showNavLabel(labelMode, selected, tags.size),
+                        iconSize = iconSize,
+                        tint = colors.accent,
+                        scaleProvider = { lerp(1f, 1.2f, animator.press.value) },
+                    )
+                }
+            }
         }
+
+        // 选中透镜 (叠加在胶囊之上, 不被胶囊形状裁剪: 按压放大可溢出胶囊上下边)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(capsuleHeight)
+                .drawBehind {
+                    drawGlassLens(
+                        glassSupported = glassSupported,
+                        colors = colors,
+                        isDark = isDark,
+                        containerColor = containerColor,
+                        animator = animator,
+                        tabWidthPx = tabWidthPx,
+                        lensHeightPx = lensHeightPx,
+                        innerPadPx = innerPadPx,
+                        totalWidthPx = totalWidthPx,
+                        rubberBandPx = rubberBandPx,
+                        capsuleOrigin = capsuleOrigin,
+                        backdrop = backdrop,
+                        iconsBackdrop = iconsBackdrop,
+                        barBackdropLayer = barBackdropLayer,
+                        barPadPx = barPadPx,
+                        lensInputLayer = lensInputLayer,
+                        lensPadPx = lensPadPx,
+                        lensRefractionHeightPx = lensRefractionHeightPx,
+                        lensRefractionAmountPx = lensRefractionAmountPx,
+                        innerShadowHeightPx = innerShadowHeightPx,
+                    )
+                },
+        )
     }
 }
 
@@ -565,103 +657,171 @@ private fun panelOffsetPx(
 }
 
 /**
- * 胶囊内的选中透镜: 上下左右留 4dp, 宽度 = 单个 tab 宽。
- * 位置由 [lensValue] (tab 单位) 决定, 按压时以透镜中心为轴放大到 1.3929 (78/56),
- * 并渐变出内阴影; 松手回到 1.0, 只剩一层很淡的中性底。
+ * 选中透镜绘制:
+ * 1. 合成源 = 胶囊玻璃背景 (已模糊/折射后的内容) + 40% 容器染色 + 隐藏全强调色图标行;
+ * 2. 按压时对该源叠第二层折射 (10dp/14dp + depthEffect + 0.5 色散) 并放大到 78/56 ≈ 1.3929x;
+ * 3. 叠选中底 (空闲黑/白 10%, 按压淡出至黑 3%) 与顶部 8dp 内阴影。
  */
-private fun DrawScope.drawLensPill(
+private fun DrawScope.drawGlassLens(
+    glassSupported: Boolean,
+    colors: MainNavColors,
+    isDark: Boolean,
+    containerColor: Color,
+    animator: FloatingBarAnimator,
     tabWidthPx: Float,
     lensHeightPx: Float,
     innerPadPx: Float,
-    lensValue: Float,
-    panelOffset: Float,
-    press: Float,
-    isDark: Boolean,
+    totalWidthPx: Float,
+    rubberBandPx: Float,
+    capsuleOrigin: Offset?,
+    backdrop: MainBackdrop,
+    iconsBackdrop: LensIconsBackdrop,
+    barBackdropLayer: GraphicsLayer,
+    barPadPx: Int,
+    lensInputLayer: GraphicsLayer,
+    lensPadPx: Int,
+    lensRefractionHeightPx: Float,
+    lensRefractionAmountPx: Float,
+    innerShadowHeightPx: Float,
 ) {
-    val pressScale = lerp(1f, 78f / 56f, press)
-    val halfW = tabWidthPx * pressScale / 2f
-    val halfH = lensHeightPx * pressScale / 2f
-    val centerX = innerPadPx + (lensValue + 0.5f) * tabWidthPx + panelOffset
-    val centerY = size.height / 2f
-    val topLeft = Offset(centerX - halfW, centerY - halfH)
-    val pillSize = Size(halfW * 2f, halfH * 2f)
-    val cornerRadius = CornerRadius(halfH, halfH)
+    if (tabWidthPx <= 0f || lensHeightPx <= 0f) return
+    val lensValue = animator.value.value
+    val press = animator.press.value
+    val dragOffset = animator.dragOffset.value
+    val panelOffset = panelOffsetPx(dragOffset, totalWidthPx, rubberBandPx)
+    val lensW = tabWidthPx
+    val lensH = lensHeightPx
+    val lensLeftRel = innerPadPx + lensValue * tabWidthPx
+    val lensTop = innerPadPx
+    val lensLeftVisual = lensLeftRel + panelOffset
 
-    val idleColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
-    val pressedColor = if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f)
-    drawRoundRect(
-        color = lerpColor(idleColor, pressedColor, press),
-        topLeft = topLeft,
-        size = pillSize,
-        cornerRadius = cornerRadius,
-    )
+    if (!glassSupported) {
+        // YunX 非 shader 兜底: 15% 强调色胶囊底
+        drawRoundRect(
+            color = colors.accent.copy(alpha = 0.15f),
+            topLeft = Offset(lensLeftVisual, lensTop),
+            size = Size(lensW, lensH),
+            cornerRadius = CornerRadius(lensH / 2f, lensH / 2f),
+        )
+        return
+    }
 
-    if (press > 0.01f) {
-        val clip = Path().apply {
-            addRoundRect(RoundRect(Rect(topLeft, pillSize), cornerRadius))
+    val capsuleOriginNow = capsuleOrigin ?: return
+    val lensPadF = lensPadPx.toFloat()
+    val barPadF = barPadPx.toFloat()
+    val layerW = ceil(lensW).toInt().coerceAtLeast(1) + lensPadPx * 2
+    val layerH = ceil(lensH).toInt().coerceAtLeast(1) + lensPadPx * 2
+    val lensWindowX = capsuleOriginNow.x + lensLeftRel
+    val lensWindowY = capsuleOriginNow.y + lensTop
+    val iconsOrigin = iconsBackdrop.originInWindow
+
+    // 合成透镜源图像
+    lensInputLayer.record(IntSize(layerW, layerH)) {
+        // 1) 胶囊玻璃背景 (已模糊 + 提高饱和 + 胶囊级折射) 对齐到透镜局部
+        translate(lensPadF - barPadF - lensLeftRel, lensPadF - barPadF - lensTop) {
+            drawLayer(barBackdropLayer)
         }
-        clipPath(clip) {
+        // 2) 40% 表面容器染色, 只覆盖透镜元素矩形
+        drawRect(
+            color = containerColor,
+            topLeft = Offset(lensPadF, lensPadF),
+            size = Size(lensW, lensH),
+        )
+        // 3) 隐藏强调色图标行按窗口坐标对齐
+        if (iconsBackdrop.hasContent && iconsOrigin != null) {
+            translate(
+                lensPadF + iconsOrigin.x - lensWindowX,
+                lensPadF + iconsOrigin.y - lensWindowY,
+            ) {
+                drawLayer(iconsBackdrop.layer)
+            }
+        }
+        // 4) 透镜内的按压高光 (与可见胶囊同一圆心, 相对透镜)
+        if (press > 0.001f) {
+            val glow = Color.White.copy(alpha = 0.06f * press)
+            val center = Offset(lensPadF + lensW / 2f, lensPadF + lensH / 2f)
             drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.18f * press),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = 0.10f * press),
-                    ),
-                    startY = topLeft.y,
-                    endY = topLeft.y + pillSize.height,
+                color = Color.White.copy(alpha = 0.03f * press),
+                topLeft = Offset(lensPadF, lensPadF),
+                size = Size(lensW, lensH),
+                blendMode = BlendMode.Plus,
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(glow, glow, Color.Transparent),
+                    center = center,
+                    radius = lensH * 1.2f,
                 ),
-                topLeft = topLeft,
-                size = pillSize,
+                topLeft = Offset(lensPadF, lensPadF),
+                size = Size(lensW, lensH),
+                blendMode = BlendMode.Plus,
             )
         }
     }
 
-    // 透镜边缘的玻璃反光
-    val stroke = 1.dp.toPx()
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.30f * (0.35f + 0.65f * press)),
-                Color.White.copy(alpha = 0.04f),
-            ),
-            startY = topLeft.y,
-            endY = topLeft.y + pillSize.height,
-        ),
-        topLeft = topLeft,
-        size = pillSize,
-        cornerRadius = cornerRadius,
-        style = Stroke(width = stroke),
-    )
-}
+    // 按压时叠第二层折射 + 色散; 未按压不折射 (YunX lens() 在 refractionHeight<=0 时直接跳过)
+    lensInputLayer.renderEffect = if (press > 0.001f) {
+        createGlassLensEffect(
+            widthPx = lensW,
+            heightPx = lensH,
+            paddingPx = lensPadF,
+            cornerRadiusPx = lensH / 2f,
+            refractionHeightPx = lensRefractionHeightPx * press,
+            refractionAmountPx = lensRefractionAmountPx * press,
+        )
+    } else {
+        null
+    }
 
-/**
- * 把内容层按窗口坐标对齐到胶囊本地坐标, 录进带模糊 RenderEffect 的玻璃层并画出来。
- * 录制区域向外扩 2×blurRadius 避免模糊边缘发黑; 胶囊裁剪由外层 Modifier.clip 完成。
- */
-private fun DrawScope.drawGlassBackdrop(
-    backdrop: MainBackdrop,
-    glassLayer: GraphicsLayer,
-    blurEffect: RenderEffect,
-    blurRadiusPx: Float,
-    capsuleOrigin: Offset?,
-) {
-    if (!backdrop.hasContent) return
-    val contentOrigin = backdrop.originInWindow ?: return
-    val barOrigin = capsuleOrigin ?: return
-    val delta = contentOrigin - barOrigin
+    val lensScale = lerp(1f, 78f / 56f, press)
+    val lensCenter = Offset(lensLeftVisual + lensW / 2f, lensTop + lensH / 2f)
+    val pillPath = Path().apply {
+        addRoundRect(
+            RoundRect(
+                Rect(lensLeftVisual, lensTop, lensLeftVisual + lensW, lensTop + lensH),
+                CornerRadius(lensH / 2f, lensH / 2f),
+            )
+        )
+    }
+    val surfaceTint = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
 
-    val pad = (blurRadiusPx * 2f).roundToInt().coerceAtLeast(1)
-    val layerW = (size.width.roundToInt() + pad * 2).coerceAtLeast(1)
-    val layerH = (size.height.roundToInt() + pad * 2).coerceAtLeast(1)
-    glassLayer.renderEffect = blurEffect
-    glassLayer.record(IntSize(layerW, layerH)) {
-        translate(pad + delta.x, pad + delta.y) {
-            drawLayer(backdrop.layer)
+    withTransform({
+        scale(lensScale, lensScale, pivot = lensCenter)
+    }) {
+        clipPath(pillPath) {
+            translate(lensLeftVisual - lensPadF, lensTop - lensPadF) {
+                drawLayer(lensInputLayer)
+            }
+            // 选中透镜表面染色: 空闲 10% 中性底, 按压淡出
+            drawRect(
+                color = surfaceTint,
+                topLeft = Offset(lensLeftVisual, lensTop),
+                size = Size(lensW, lensH),
+                alpha = (1f - press).coerceIn(0f, 1f),
+            )
+            drawRect(
+                color = Color.Black.copy(alpha = 0.03f * press),
+                topLeft = Offset(lensLeftVisual, lensTop),
+                size = Size(lensW, lensH),
+            )
+            // 内阴影: 按压时顶部 8dp × press 的 15% × press 黑色投影
+            if (press > 0.001f) {
+                val shadowHeight = innerShadowHeightPx * press
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.15f * press),
+                            Color.Transparent,
+                        ),
+                        startY = lensTop,
+                        endY = lensTop + shadowHeight,
+                    ),
+                    topLeft = Offset(lensLeftVisual, lensTop),
+                    size = Size(lensW, lensH),
+                )
+            }
         }
     }
-    glassLayer.topLeft = IntOffset(-pad, -pad)
-    drawLayer(glassLayer)
 }
 
 @Composable
@@ -671,7 +831,6 @@ private fun RowScope.FloatingBarItem(
     tint: Color,
     showLabel: Boolean,
     iconSize: Int,
-    scaleProvider: () -> Float,
     onItemClick: () -> Unit,
 ) {
     val label = rememberString(tag.navLabelKey())
@@ -680,11 +839,6 @@ private fun RowScope.FloatingBarItem(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
-            .graphicsLayer {
-                val scale = scaleProvider()
-                scaleX = scale
-                scaleY = scale
-            }
             .semantics(mergeDescendants = true) {
                 this.selected = selected
                 role = Role.Tab
@@ -717,31 +871,75 @@ private fun RowScope.FloatingBarItem(
     }
 }
 
+/** 隐藏副本行里的图标项: 统一强调色, 按压时整体放大到 1.2 (不参与语义/焦点/点击)。 */
+@Composable
+private fun RowScope.LensBarItem(
+    tag: String,
+    selected: Boolean,
+    showLabel: Boolean,
+    iconSize: Int,
+    tint: Color,
+    scaleProvider: () -> Float,
+) {
+    val label = rememberString(tag.navLabelKey())
+    val painter = rememberPainter(tag.navIconKey(selected))
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .graphicsLayer {
+                val s = scaleProvider()
+                scaleX = s
+                scaleY = s
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            painter = painter,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize.dp),
+        )
+        if (showLabel) {
+            Text(
+                text = label,
+                color = tint,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+            )
+        }
+    }
+}
+
 // 复用 MainNavItem 的资源键映射 (保持图标/文案与原底栏一致)
 private fun String.navLabelKey(): String = when (this) {
-    io.legado.app.constant.BottomNavTag.HOME -> "home"
-    io.legado.app.constant.BottomNavTag.BOOKSHELF -> "bookshelf"
-    io.legado.app.constant.BottomNavTag.DISCOVERY -> "discovery"
+    BottomNavTag.HOME -> "home"
+    BottomNavTag.BOOKSHELF -> "bookshelf"
+    BottomNavTag.DISCOVERY -> "discovery"
     else -> "my"
 }
 
 private fun String.navIconKey(selected: Boolean): String = when (this) {
-    io.legado.app.constant.BottomNavTag.HOME ->
+    BottomNavTag.HOME ->
         if (selected) "ic_bottom_home_s" else "ic_bottom_home_e"
-    io.legado.app.constant.BottomNavTag.BOOKSHELF ->
+    BottomNavTag.BOOKSHELF ->
         if (selected) "ic_bottom_books_s" else "ic_bottom_books_e"
-    io.legado.app.constant.BottomNavTag.DISCOVERY ->
+    BottomNavTag.DISCOVERY ->
         if (selected) "ic_bottom_explore_s" else "ic_bottom_explore_e"
     else ->
         if (selected) "ic_bottom_person_s" else "ic_bottom_person_e"
 }
 
 /**
- * 悬浮底栏动画与手势状态机 (移植 YunX DampedDragAnimation 的交互语义):
+ * 悬浮底栏动画与手势状态机 (对齐 YunX DampedDragAnimation 的交互语义):
  *
  * - [value]: 透镜位置 (tab 单位), 弹簧跟随手指/点击目标;
  * - [press]: 按压缩放进度 0..1;
- * - [dragOffset]: 拖动累计像素, 用于整条内容横向 rubber-band 偏移, 松手弹回 0。
+ * - [dragOffset]: 拖动累计像素, 用于整条胶囊横向 rubber-band 偏移, 松手弹回 0。
  */
 private class FloatingBarAnimator(
     private val scope: CoroutineScope,
@@ -754,16 +952,13 @@ private class FloatingBarAnimator(
     val value = Animatable(initialIndex.toFloat(), 0.001f)
     val press = Animatable(0f, 0.001f)
     val dragOffset = Animatable(0f, 0.001f)
-    var touchX by mutableFloatStateOf(0f)
-        private set
-    var touchY by mutableFloatStateOf(0f)
-        private set
     var tabWidthPx: Float = 0f
+    var contentInsetPx: Float = 0f
 
     private var currentIndex = initialIndex
     private var dragged = false
     private var pendingTarget: Int? = null
-    private var releaseJob: kotlinx.coroutines.Job? = null
+    private var releaseJob: Job? = null
     private val mutex = MutatorMutex()
 
     private val valueSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
@@ -774,7 +969,7 @@ private class FloatingBarAnimator(
 
     private fun indexAt(x: Float): Int {
         if (tabWidthPx <= 0f) return currentIndex
-        return (x / tabWidthPx).toInt().coerceIn(0, maxIndex())
+        return ((x - contentInsetPx) / tabWidthPx).toInt().coerceIn(0, maxIndex())
     }
 
     /** 外部选中索引变化 (直接滑动 pager / 隐藏 tab 等): 非本次点击占位时同步透镜。 */
@@ -801,10 +996,7 @@ private class FloatingBarAnimator(
     fun onDown(position: Offset) {
         releaseJob?.cancel()
         dragged = false
-        touchX = position.x
-        touchY = position.y
         scope.launch { press.animateTo(1f, pressSpec) }
-        // 按下即预览所点 tab (YunX: 透镜弹簧跟随到触点下方)
         val pressedIndex = indexAt(position.x)
         if (tabWidthPx > 0f) {
             scope.launch {
@@ -813,17 +1005,13 @@ private class FloatingBarAnimator(
         }
     }
 
-    fun onDrag(position: Offset, dx: Float) {
+    fun onDrag(dx: Float) {
         dragged = true
-        touchX = position.x
-        touchY = position.y
         if (tabWidthPx <= 0f) return
-        // 透镜跟手: 目标值按拖拽距离换算成 tab 单位
         val nextTarget = (value.targetValue + dx / tabWidthPx).coerceIn(0f, maxIndex().toFloat())
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             value.animateTo(nextTarget, valueSpec)
         }
-        // 整条内容横向 rubber-band 累计 (松手弹回)
         val nextOffset = dragOffset.value + dx
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             dragOffset.snapTo(nextOffset)
@@ -869,9 +1057,7 @@ private class FloatingBarAnimator(
 
     private fun settle(targetIndex: Int) {
         releaseJob?.cancel()
-        dragOffset.let { offset ->
-            scope.launch { offset.animateTo(0f, dragReturnSpec) }
-        }
+        scope.launch { dragOffset.animateTo(0f, dragReturnSpec) }
         releaseJob = scope.launch {
             // 透镜滑到位后再收起按压态 (图标从 1.2 回到 1.0)
             if (abs(value.value - targetIndex) > 0.02f) {
