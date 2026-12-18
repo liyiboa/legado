@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,8 +125,11 @@ internal data class FloatingBottomBarMetrics(
     val bottomMargin: Dp,
 )
 
-/** 底栏左右留白 (对齐 YunX: 胶囊距屏幕左右各 32dp)。 */
-private val BarHorizontalPadding = 32.dp
+/** 底栏左右留白 (比 YunX 32dp 略宽一点, 胶囊横向更收窄)。 */
+private val BarHorizontalPadding = 40.dp
+
+/** 悬浮胶囊最小高度 (图标 + 文字, 比 YunX 64dp 上下略宽一点)。 */
+private val FloatingBarMinHeight = 72.dp
 
 /** 胶囊与选中透镜的内边距 (YunX: 64dp 胶囊内嵌 56dp 透镜)。 */
 private val BarInnerPadding = 4.dp
@@ -147,16 +151,14 @@ internal fun rememberFloatingBottomBarMetrics(
 ): FloatingBottomBarMetrics {
     val density = LocalDensity.current
     val navBottomPx = rememberVisibleNavigationBarHeightPx()
-    val hasAnyLabel = showNavLabel(barLabelMode, selected = true, tagCount = tabCount) ||
-        showNavLabel(barLabelMode, selected = false, tagCount = tabCount)
     val navBottomDp = with(density) { navBottomPx.toDp() }
     val bottomMargin = when {
         navBottomDp <= 16.dp -> 16.dp
         navBottomDp >= 28.dp -> navBottomDp
         else -> navBottomDp + 4.dp
     }
-    val minCapsule = if (hasAnyLabel) 64.dp else 56.dp
-    val capsuleHeight = maxOf(barHeight.dp, minCapsule)
+    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 72dp (上下更宽松)
+    val capsuleHeight = maxOf(barHeight.dp, FloatingBarMinHeight)
     return remember(capsuleHeight, bottomMargin) {
         FloatingBottomBarMetrics(capsuleHeight, bottomMargin)
     }
@@ -337,6 +339,10 @@ internal fun MainFloatingBottomBar(
     labelMode: Int,
     backdrop: MainBackdrop,
     modifier: Modifier = Modifier,
+    /** 内容 pager 连续页面位置 (currentPage + currentPageOffsetFraction): 横向滑页时透镜跟手移动 */
+    pagePositionProvider: () -> Float = { 0f },
+    /** 内容 pager 是否正在滚动 (拖动/惯性): 滚动期间透镜保持折射放大效果 */
+    pagerScrollProvider: () -> Boolean = { false },
 ) {
     val colors = rememberMainNavColors()
     val themeStore = LocalThemeStoreProvider.current
@@ -363,6 +369,28 @@ internal fun MainFloatingBottomBar(
     }
     LaunchedEffect(selectedIndex, animator) {
         animator.syncFromProp(selectedIndex)
+    }
+
+    // 内容 pager 横向滑动时同步显示透镜效果 (与底栏按压同一套折射/放大/图标 1.2x)
+    val pagerPress = remember { Animatable(0f, 0.001f) }
+    val currentPagerScrollProvider by rememberUpdatedState(pagerScrollProvider)
+    val currentPagePositionProvider by rememberUpdatedState(pagePositionProvider)
+    LaunchedEffect(animator) {
+        snapshotFlow { currentPagerScrollProvider() }.collect { scrolling ->
+            pagerPress.animateTo(
+                targetValue = if (scrolling) 1f else 0f,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 800f, visibilityThreshold = 0.001f),
+            )
+        }
+    }
+    val effectivePressProvider: () -> Float = { maxOf(animator.press.value, pagerPress.value) }
+    val effectiveValueProvider: () -> Float = {
+        if (currentPagerScrollProvider() && animator.press.value < 0.01f && !animator.hasPendingTarget) {
+            // 直接滑动页面: 透镜位置严格跟随 pager 连续进度 (含松手回弹动画)
+            currentPagePositionProvider()
+        } else {
+            animator.value.value
+        }
     }
 
     // 主题容器色近似 MIUIX surfaceContainer: 浅色偏白磨砂 / 深色底微提亮
@@ -573,12 +601,11 @@ internal fun MainFloatingBottomBar(
             ) {
                 tags.forEachIndexed { index, tag ->
                     val selected = index == selectedIndex
-                    val showLabel = showNavLabel(labelMode, selected, tags.size)
                     FloatingBarItem(
                         tag = tag,
                         selected = selected,
                         tint = if (selected) colors.accent else colors.item,
-                        showLabel = showLabel,
+                        showLabel = true,
                         iconSize = iconSize,
                         onItemClick = {
                             if (selected) {
@@ -608,10 +635,10 @@ internal fun MainFloatingBottomBar(
                     LensBarItem(
                         tag = tag,
                         selected = selected,
-                        showLabel = showNavLabel(labelMode, selected, tags.size),
+                        showLabel = true,
                         iconSize = iconSize,
                         tint = colors.accent,
-                        scaleProvider = { lerp(1f, 1.2f, animator.press.value) },
+                        scaleProvider = { lerp(1f, 1.2f, effectivePressProvider()) },
                     )
                 }
             }
@@ -629,6 +656,8 @@ internal fun MainFloatingBottomBar(
                         isDark = isDark,
                         containerColor = containerColor,
                         animator = animator,
+                        lensValueProvider = effectiveValueProvider,
+                        pressProvider = effectivePressProvider,
                         tabWidthPx = tabWidthPx,
                         lensHeightPx = lensHeightPx,
                         innerPadPx = innerPadPx,
@@ -672,6 +701,8 @@ private fun DrawScope.drawGlassLens(
     isDark: Boolean,
     containerColor: Color,
     animator: FloatingBarAnimator,
+    lensValueProvider: () -> Float,
+    pressProvider: () -> Float,
     tabWidthPx: Float,
     lensHeightPx: Float,
     innerPadPx: Float,
@@ -689,8 +720,8 @@ private fun DrawScope.drawGlassLens(
     innerShadowHeightPx: Float,
 ) {
     if (tabWidthPx <= 0f || lensHeightPx <= 0f) return
-    val lensValue = animator.value.value
-    val press = animator.press.value
+    val lensValue = lensValueProvider()
+    val press = pressProvider()
     val dragOffset = animator.dragOffset.value
     val panelOffset = panelOffsetPx(dragOffset, totalWidthPx, rubberBandPx)
     val lensW = tabWidthPx
@@ -962,6 +993,7 @@ private class FloatingBarAnimator(
     private var currentIndex = initialIndex
     private var dragged = false
     private var pendingTarget: Int? = null
+    val hasPendingTarget: Boolean get() = pendingTarget != null
     private var releaseJob: Job? = null
     private val mutex = MutatorMutex()
 
