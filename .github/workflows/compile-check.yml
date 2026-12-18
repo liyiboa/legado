@@ -45,7 +45,7 @@ jobs:
         run: |
           mkdir -p release-assets
           cp app/build/outputs/renamed-apks/appDebug/arm64.apk release-assets/legado-debug-arm64.apk
-          cp app/build/outputs/renamed-apks/appDebug/universal.apk release-assets/legado-debug-universal.apk
+          cp app/build/outputs/renamed-apks/appDebug/all.apk release-assets/legado-debug-universal.apk
           cp app/build/outputs/renamed-apks/appDebug/armv7.apk release-assets/legado-debug-armv7.apk
           gh release delete debug-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create debug-latest release-assets/*.apk \
