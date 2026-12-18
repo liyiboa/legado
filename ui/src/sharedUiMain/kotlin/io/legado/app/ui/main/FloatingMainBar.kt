@@ -128,10 +128,10 @@ internal data class FloatingBottomBarMetrics(
 )
 
 /** 底栏左右留白 (比 YunX 32dp 略宽一点, 胶囊横向更收窄)。 */
-private val BarHorizontalPadding = 40.dp
+private val BarHorizontalPadding = 34.dp
 
 /** 悬浮胶囊最小高度 (图标 + 文字; 比 YunX 64dp 略高, 上下更宽松)。 */
-private val FloatingBarMinHeight = 68.dp
+private val FloatingBarMinHeight = 66.dp
 
 /** 胶囊与选中透镜的内边距 (YunX: 64dp 胶囊内嵌 56dp 透镜)。 */
 private val BarInnerPadding = 4.dp
@@ -159,7 +159,7 @@ internal fun rememberFloatingBottomBarMetrics(
         navBottomDp >= 28.dp -> navBottomDp
         else -> navBottomDp + 4.dp
     }
-    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 68dp
+    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 66dp
     val capsuleHeight = maxOf(barHeight.dp, FloatingBarMinHeight)
     return remember(capsuleHeight, bottomMargin) {
         FloatingBottomBarMetrics(capsuleHeight, bottomMargin)
@@ -374,21 +374,37 @@ internal fun MainFloatingBottomBar(
     }
 
     // 内容 pager 横向滑动时同步显示透镜效果 (与底栏按压同一套折射/放大/图标 1.2x)
+    // 触发门槛: 从滑动起点位移达到页面宽度的 1/3 才触发; 触发后保持到本次滑动结束,
+    // 点击/轻扫不足 1/3 不再触发底部透镜效果 (避免误触)。
     val pagerPress = remember { Animatable(0f, 0.001f) }
     val currentPagerScrollProvider by rememberUpdatedState(pagerScrollProvider)
     val currentPagePositionProvider by rememberUpdatedState(pagePositionProvider)
     LaunchedEffect(animator) {
-        snapshotFlow { currentPagerScrollProvider() }.collect { scrolling ->
+        var anchor = Float.NaN
+        var triggered = false
+        snapshotFlow {
+            val scrolling = currentPagerScrollProvider()
+            val position = currentPagePositionProvider()
+            if (!scrolling) {
+                anchor = Float.NaN
+                triggered = false
+                false
+            } else {
+                if (anchor.isNaN()) anchor = position.roundToInt().toFloat()
+                if (!triggered && abs(position - anchor) >= 1f / 3f) triggered = true
+                triggered
+            }
+        }.collect { active ->
             pagerPress.animateTo(
-                targetValue = if (scrolling) 1f else 0f,
+                targetValue = if (active) 1f else 0f,
                 animationSpec = spring(dampingRatio = 1f, stiffness = 800f, visibilityThreshold = 0.001f),
             )
         }
     }
     val effectivePressProvider: () -> Float = { maxOf(animator.press.value, pagerPress.value) }
     val effectiveValueProvider: () -> Float = {
-        if (currentPagerScrollProvider() && animator.press.value < 0.01f && !animator.hasPendingTarget) {
-            // 直接滑动页面: 透镜位置严格跟随 pager 连续进度 (含松手回弹动画)
+        if (pagerPress.value > 0.01f && animator.press.value < 0.01f && !animator.hasPendingTarget) {
+            // 已触发滑页透镜: 透镜位置严格跟随 pager 连续进度 (含松手回弹动画)
             currentPagePositionProvider()
         } else {
             animator.value.value
@@ -1002,10 +1018,11 @@ private class FloatingBarAnimator(
     private val valueSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
     private val pressSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
 
-    // 松手回弹时长缩短为原来的 4/5: 过阻尼弹簧周期 T ∝ 1/sqrt(stiffness), 刚度按 1/0.64 放大
-    private val releaseValueSpec = spring(dampingRatio = 1f, stiffness = 1562.5f, visibilityThreshold = 0.001f)
-    private val releasePressSpec = spring(dampingRatio = 1f, stiffness = 1562.5f, visibilityThreshold = 0.001f)
-    private val dragReturnSpec = spring(dampingRatio = 1f, stiffness = 468.75f, visibilityThreshold = 0.5f)
+    // 松手回弹时长缩短为最初(刚度1000)的 3/5: 过阻尼弹簧周期 T ∝ 1/sqrt(stiffness),
+    // 刚度按 1/0.6^2 ≈ 2.7778 放大: 1000 -> 2777.8, 300 -> 833.3
+    private val releaseValueSpec = spring(dampingRatio = 1f, stiffness = 2777.8f, visibilityThreshold = 0.001f)
+    private val releasePressSpec = spring(dampingRatio = 1f, stiffness = 2777.8f, visibilityThreshold = 0.001f)
+    private val dragReturnSpec = spring(dampingRatio = 1f, stiffness = 833.3f, visibilityThreshold = 0.5f)
 
     private fun maxIndex(): Int = (tabCount - 1).coerceAtLeast(0)
 
@@ -1106,7 +1123,7 @@ private class FloatingBarAnimator(
             launch { value.animateTo(target, releaseValueSpec) }
             // 不等透镜完全停稳: 剩余距离 < 0.04 个 tab 时就开始收起按压态, 避免视觉悬停
             if (abs(value.value - target) > 0.04f) {
-                withTimeoutOrNull(260L) {
+                withTimeoutOrNull(180L) {
                     snapshotFlow { value.value }.first { abs(it - target) <= 0.04f }
                 }
             }
