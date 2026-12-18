@@ -98,8 +98,9 @@ android {
         versionName = version
         minSdk = 24
         targetSdk = 36
-        // 只保留主流密度, 其余密度由 Android 自动缩放; nodpi 覆盖 vector/9-patch 通用资源
-        resourceConfigurations += setOf("xxhdpi", "xhdpi", "nodpi")
+        // 密度过滤不放进 resourceConfigurations: AGP 9.4.1 的 AAPT2 链接阶段拒绝多密度过滤
+        // (Cannot filter assets for multiple densities...), 会直接阻断全量构建;
+        // 语言过滤已由下方 androidResources.localeFilters 负责, 密度交给系统/矢量自动缩放。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         base.archivesName.set("${name}_${version}")
 

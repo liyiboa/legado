@@ -265,7 +265,7 @@ private class CaptureBackdropNode(
  * @param backdrop 内容层捕获 (MainScreen 的 content 容器已挂 captureMainBackdrop)
  */
 @Composable
-fun MainFloatingBottomBar(
+internal fun MainFloatingBottomBar(
     tags: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
@@ -539,7 +539,7 @@ fun MainFloatingBottomBar(
                                 1f
                             }
                         },
-                        onClick = {
+                        onItemClick = {
                             if (selected) {
                                 currentOnReselect(tag)
                             } else {
