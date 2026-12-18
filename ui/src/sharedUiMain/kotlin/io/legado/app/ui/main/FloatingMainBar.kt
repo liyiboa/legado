@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -297,7 +296,7 @@ private class LensIconsNode(
     GlobalPositionAwareModifierNode {
 
     override fun ContentDrawScope.draw() {
-        drawContent()
+        // 只录进图标层, 不向可见画布绘制 (隐藏副本不需要 alpha(0) 层, 也避免被跳过)
         val contentScope = this
         backdrop.layer.record {
             with(contentScope) { drawContent() }
@@ -593,7 +592,6 @@ internal fun MainFloatingBottomBar(
                     .fillMaxWidth()
                     .height(capsuleHeight)
                     .padding(vertical = BarInnerPadding)
-                    .alpha(0f)
                     .captureLensIcons(iconsBackdrop)
                     .padding(horizontal = BarInnerPadding)
                     .clearAndSetSemantics {},
