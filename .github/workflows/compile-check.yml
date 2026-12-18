@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-debug:
@@ -38,6 +38,20 @@ jobs:
             app/build/outputs/renamed-apks/**/*.apk
             app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+      - name: Publish debug APK release
+        if: success() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/renamed-apks/appDebug/arm64.apk release-assets/legado-debug-arm64.apk
+          cp app/build/outputs/renamed-apks/appDebug/universal.apk release-assets/legado-debug-universal.apk
+          cp app/build/outputs/renamed-apks/appDebug/armv7.apk release-assets/legado-debug-armv7.apk
+          gh release delete debug-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create debug-latest release-assets/*.apk \
+            --title "Legado Debug APK (floating glass bar)" \
+            --notes "Automated debug build ${GITHUB_SHA}" \
+            --latest
 
   desktop-compile:
     runs-on: ubuntu-latest
