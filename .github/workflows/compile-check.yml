@@ -28,7 +28,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --console=plain --stacktrace --init-script .github/ci-mirrors.gradle
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleDebug --console=plain --stacktrace --init-script .github/ci-mirrors.gradle; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed; retrying configuration/dependency resolution..."
+            sleep 15
+          done
+          exit 1
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
@@ -67,4 +75,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
       - name: Compile shared UI for JVM/Skiko
-        run: ./gradlew :ui:compileKotlinJvm --console=plain --stacktrace --init-script .github/ci-mirrors.gradle
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew :ui:compileKotlinJvm --console=plain --stacktrace --init-script .github/ci-mirrors.gradle; then
+              exit 0
+            fi
+            echo "Compile attempt $attempt failed; retrying..."
+            sleep 15
+          done
+          exit 1
