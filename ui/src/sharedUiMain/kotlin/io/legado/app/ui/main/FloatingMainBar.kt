@@ -50,11 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -112,9 +112,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** 主界面内容区底部需要让出的额外高度 (悬浮底栏压在内容上方时由各 tab 列表消费)。 */
 val LocalMainBottomBarInset = compositionLocalOf { 0.dp }
@@ -431,6 +429,14 @@ internal fun MainFloatingBottomBar(
                     scaleX = s
                     scaleY = s
                 }
+                // 悬浮胶囊外缘投影 (YunX 同款观感需要底部悬浮层次; E-Ink 不进入本组件)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.22f),
+                    spotColor = Color.Black.copy(alpha = 0.32f),
+                )
                 .clip(CircleShape)
                 .drawBehind {
                     val press = animator.press.value
@@ -1057,13 +1063,9 @@ private class FloatingBarAnimator(
         releaseJob?.cancel()
         scope.launch { dragOffset.animateTo(0f, dragReturnSpec) }
         releaseJob = scope.launch {
+            // 松手后透镜必须弹回最近的页面整数位置 (不能停在手指停下的分数位置)
+            value.animateTo(targetIndex.toFloat(), valueSpec)
             // 透镜滑到位后再收起按压态 (图标从 1.2 回到 1.0)
-            if (abs(value.value - targetIndex) > 0.02f) {
-                withTimeoutOrNull(450L) {
-                    snapshotFlow { value.value }
-                        .first { abs(it - targetIndex) <= 0.02f }
-                }
-            }
             press.animateTo(0f, pressSpec)
         }
     }
