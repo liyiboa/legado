@@ -196,6 +196,8 @@ kotlin {
                 implementation(libs.coil3.compose)
                 implementation(libs.multiplatformMarkdown)
                 implementation(libs.multiplatformMarkdown.coil3)
+                // 液态玻璃光学管线 (Android/桌面/iOS); OHOS 无变体, 保留自研实现
+                implementation(libs.backdrop)
             }
         }
         // 三端 skiko 共享层 (jvm + iOS + 鸿蒙; Android 无 skiko)

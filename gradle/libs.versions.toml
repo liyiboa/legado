@@ -89,6 +89,9 @@ epub4kmp = "0.3.0"
 ktor = "3.5.2"
 cronet = "143.7445.0"
 coil3 = "3.4.0"
+# iOS 26 液态玻璃库 (Kyant0 AndroidLiquidGlass): 2.0.0 = Kotlin 2.3.21 / CMP 1.11.0;
+# 2.0.1+ 需 CMP 1.12/1.13 + Kotlin 2.4, 当前工具链不可用。无 ohosArm64 变体。
+backdrop = "2.0.0"
 
 # ===== HTML / XML / SVG 解析 =====
 ksoup = "0.2.6"
@@ -249,6 +252,7 @@ cronet-api = { module = "org.chromium.net:cronet-api", version.ref = "cronet" }
 cronet-embedded = { module = "org.chromium.net:cronet-embedded", version.ref = "cronet" }
 play-services-cronet = { module = "com.google.android.gms:play-services-cronet", version.ref = "playServicesCronet" }
 coil3-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3" }
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 coil3-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil3" }
 coil3-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil3" }
 coil3-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil3" }
