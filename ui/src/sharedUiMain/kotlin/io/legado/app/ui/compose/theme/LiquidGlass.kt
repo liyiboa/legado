@@ -10,6 +10,7 @@ import androidx.compose.material.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -233,8 +234,15 @@ fun LiquidGlassSurface(
     }
 }
 
+/** 标记当前位于液态玻璃顶栏内 (顶栏内的搜索框等控件据此切成独立玻璃胶囊)。 */
+val LocalLiquidGlassTopBar = compositionLocalOf { false }
+
 /**
- * 液态玻璃顶部栏容器 (iOS 26 风格: 安全区下方悬浮圆角玻璃条)。
+ * 液态玻璃顶部栏容器 (iOS 26 风格):
+ *
+ * 不再给整条顶栏铺一整块大玻璃, 而是只负责安全区与留白, 让内部每个选项
+ * (tab / 动作按钮 / 搜索框) 各自成为独立的悬浮液态玻璃容器 (见 [LiquidGlassCapsule] /
+ * [LiquidGlassIconButton] / [LiquidGlassTopBarActions])。
  * E-Ink 保持原有平直无背景/状态栏不避让的布局。
  */
 @Composable
@@ -245,18 +253,12 @@ fun LiquidGlassTopBar(
     if (LocalEInk.current) {
         Box(modifier = modifier.fillMaxWidth(), content = content)
     } else {
-        Box(modifier = modifier.fillMaxWidth().platformStatusBarPadding()) {
+        CompositionLocalProvider(LocalLiquidGlassTopBar provides true) {
             Box(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .liquidGlass(
-                        shape = RoundedCornerShape(24.dp),
-                        color = AppTheme.colors.bottomBackground,
-                        elevation = 10.dp,
-                        alpha = 0.86f,
-                        useLocalBackdrop = false,
-                    ),
+                    .platformStatusBarPadding()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 content = content,
             )
         }

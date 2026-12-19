@@ -6,6 +6,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.PagerState
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.channels.Channel
@@ -142,6 +144,10 @@ fun AppScrollTabRow(
     selectedIndex: Int,
     indicatorColor: Color,
     modifier: Modifier = Modifier,
+    /** 是否绘制底部 2dp 指示条 (玻璃胶囊 tab 模式下由选中玻璃态表达, 可关闭) */
+    showIndicator: Boolean = true,
+    /** tab 之间的水平间距 (独立胶囊 tab 需留出呼吸间距) */
+    tabSpacing: Dp = 0.dp,
     tab: @Composable (Int) -> Unit,
 ) {
     val eInk = LocalEInk.current
@@ -167,12 +173,14 @@ fun AppScrollTabRow(
             .horizontalScroll(scrollState)
             .horizontalMouseWheel(scrollState)
             .drawBehind {
+                if (!showIndicator) return@drawBehind
                 val x = if (eInk) target.x else animX
                 val w = if (eInk) target.w else animW
                 if (w <= 0f) return@drawBehind
                 val h = 2.dp.toPx() // TabLayout 默认 tabIndicatorHeight
                 drawRect(indicatorColor, Offset(x, size.height - h), Size(w, h))
             },
+        horizontalArrangement = if (tabSpacing > 0.dp) Arrangement.spacedBy(tabSpacing) else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(tabCount) { i ->

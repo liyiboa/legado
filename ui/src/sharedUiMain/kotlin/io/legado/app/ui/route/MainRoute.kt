@@ -97,6 +97,7 @@ import io.legado.app.ui.compose.platform.LocalEventBusProvider
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.debug.DialogPreviewLaunchers
@@ -1483,7 +1484,8 @@ private fun MyTabTitleBar(onHelp: () -> Unit) {
     val eInk = LocalEInk.current
     LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightMax).padding(start = DesignTokens.spacingLg),
+            Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightMax)
+                .then(if (eInk) Modifier.padding(start = DesignTokens.spacingLg) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1492,9 +1494,9 @@ private fun MyTabTitleBar(onHelp: () -> Unit) {
                 fontSize = 20.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(horizontal = if (eInk) 0.dp else 6.dp),
             )
-            IconButton(onClick = onHelp) {
+            LiquidGlassIconButton(onClick = onHelp) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_help),
                     contentDescription = stringResource(Res.string.help),

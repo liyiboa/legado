@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
@@ -47,7 +48,11 @@ import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarActions
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.LocalLiquidGlassTopBar
+import io.legado.app.ui.compose.theme.liquidGlass
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.back
 import legado.ui.generated.resources.clear
@@ -83,7 +88,8 @@ fun AppTitleBar(
 ) {
     val colors = AppTheme.colors
     val eInk = LocalEInk.current
-    // iOS 26 风格悬浮液态玻璃顶栏; E-Ink 保持原平直无背景/不避让状态栏布局
+    // iOS 26 风格: 顶栏本身透明, 返回键/右侧动作各自是独立悬浮液态玻璃容器, 标题裸排;
+    // E-Ink 保持原平直无背景/不避让状态栏布局
     LiquidGlassTopBar(modifier = modifier) {
         Row(
             Modifier
@@ -91,7 +97,7 @@ fun AppTitleBar(
                 .heightIn(min = DesignTokens.viewHeightMax),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            LiquidGlassIconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_arrow_back),
                     contentDescription = stringResource(Res.string.back),
@@ -103,6 +109,7 @@ fun AppTitleBar(
             Row(
                 Modifier
                     .weight(1f)
+                    .padding(horizontal = 6.dp)
                     .then(
                         if (onTitleClick != null && titleContent == null) {
                             Modifier
@@ -147,7 +154,11 @@ fun AppTitleBar(
                     }
                 }
             }
-            actions()
+            if (eInk) {
+                actions()
+            } else {
+                LiquidGlassTopBarActions { actions() }
+            }
         }
         if (eInk) {
             Box(
@@ -185,15 +196,31 @@ fun AppSearchField(
     val colors = AppTheme.colors
     // transparent10: light #10000000 / dark #10ffffff
     val fillStroke = if (colors.isDark) Color(0x10ffffff) else Color(0x10000000)
-    Row(
-        modifier
-            .fillMaxWidth()
+    // 位于液态玻璃顶栏内时, 搜索框本身也是独立玻璃胶囊 (不再画旧描边底)
+    val glassCapsule = LocalLiquidGlassTopBar.current && !LocalEInk.current
+    val baseModifier = modifier.fillMaxWidth()
+    val rowModifier = if (glassCapsule) {
+        baseModifier
+            .height(DesignTokens.viewHeightDefault)
+            .liquidGlass(
+                shape = RoundedCornerShape(percent = 50),
+                color = AppTheme.colors.bottomBackground,
+                elevation = 5.dp,
+                alpha = 0.56f,
+                useLocalBackdrop = false,
+            )
+            .padding(horizontal = DesignTokens.spacingDefault)
+    } else {
+        baseModifier
             .padding(end = DesignTokens.spacingDefault)
             .height(DesignTokens.viewHeightDefault)
             .clip(DesignTokens.shapeDefault)
             .border(DesignTokens.strokeHairline, fillStroke, DesignTokens.shapeDefault)
             .background(fillStroke)
-            .padding(horizontal = DesignTokens.spacingDefault),
+            .padding(horizontal = DesignTokens.spacingDefault)
+    }
+    Row(
+        rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

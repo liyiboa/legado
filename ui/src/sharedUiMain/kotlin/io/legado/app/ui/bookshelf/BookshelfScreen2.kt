@@ -24,6 +24,7 @@ import io.legado.app.help.config.AppConfigProviders
 import io.legado.app.help.config.resolveImagePath
 import io.legado.app.ui.compose.platform.AppBackHandler
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.root.LocalPlatformCapabilities
 import legado.ui.generated.resources.Res
@@ -145,7 +146,7 @@ internal fun BookshelfScreen2(
             // 分组内必须给出可见退出口;
             // 有返回通道的端 (Android/鸿蒙系统返回键, 桌面 ESC) 保持原版顶栏形态
             if (!capabilities.supportsSystemBack && groupId != BookGroup.IdRoot) {
-                IconButton(onClick = { groupId = BookGroup.IdRoot }) {
+                LiquidGlassIconButton(onClick = { groupId = BookGroup.IdRoot }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_arrow_back),
                         contentDescription = stringResource(Res.string.back),

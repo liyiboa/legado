@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -34,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,6 +60,8 @@ import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassCapsule
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -302,7 +307,8 @@ private fun HomeTopBar(
     val colors = AppTheme.colors
     LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightXl).padding(start = DesignTokens.spacingLg),
+            Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightXl)
+                .then(if (eInk) Modifier.padding(start = DesignTokens.spacingLg) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (tabs.size > 1) {
@@ -312,6 +318,8 @@ private fun HomeTopBar(
                     selectedIndex = selected,
                     indicatorColor = colors.accent,
                     modifier = Modifier.weight(1f),
+                    showIndicator = eInk,
+                    tabSpacing = if (eInk) 0.dp else 8.dp,
                 ) { index ->
                     HomeTabItem(
                         title = tabs[index].title,
@@ -325,17 +333,19 @@ private fun HomeTopBar(
                     color = colors.primaryText,
                     fontSize = 20.sp,
                     maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
             }
-            IconButton(onClick = { actions.openManageSection() }) {
+            if (!eInk) Spacer(Modifier.width(8.dp))
+            LiquidGlassIconButton(onClick = { actions.openManageSection() }) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_other_setting),
                     contentDescription = stringResource(Res.string.home_manage),
                     tint = colors.primaryText,
                 )
             }
-            IconButton(onClick = { actions.openManageTab() }) {
+            if (!eInk) Spacer(Modifier.width(8.dp))
+            LiquidGlassIconButton(onClick = { actions.openManageTab() }) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_groups),
                     contentDescription = stringResource(Res.string.home_tab_manage),
@@ -358,18 +368,15 @@ private fun HomeTopBar(
 @Composable
 private fun HomeTabItem(title: String, selected: Boolean, onClick: () -> Unit) {
     val colors = AppTheme.colors
-    Box(
-        Modifier
-            // 48dp 对照原版 TabLayout 默认高 (DEFAULT_HEIGHT), 8dp 对照 tabPaddingStart/End
-            .heightIn(min = DesignTokens.viewHeightXl)
-            .clickable(onClick = onClick)
-            .padding(horizontal = DesignTokens.spacingDefault),
-        contentAlignment = Alignment.Center,
+    LiquidGlassCapsule(
+        selected = selected,
+        onClick = onClick,
     ) {
         Text(
             text = title,
             color = if (selected) colors.accent else colors.primaryText,
             fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
         )
     }

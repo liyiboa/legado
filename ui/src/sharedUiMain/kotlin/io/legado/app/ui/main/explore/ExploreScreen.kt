@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -68,6 +70,7 @@ import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.delay
@@ -652,17 +655,21 @@ private fun ExploreTitleBar(
         Row(
             // 有返回箭头时 IconButton 自带 48dp 宽度, 去掉 12dp 起始留白
             Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightMax)
-                .padding(start = if (onBack == null) DesignTokens.spacingMd else 0.dp),
+                .then(
+                    if (eInk) Modifier.padding(start = if (onBack == null) DesignTokens.spacingMd else 0.dp)
+                    else Modifier
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
+                LiquidGlassIconButton(onClick = onBack) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_arrow_back),
                         contentDescription = null,
                         tint = colors.primaryText,
                     )
                 }
+                if (!eInk) Spacer(Modifier.width(8.dp))
             }
             AppSearchField(
                 value = searchKey,
@@ -670,6 +677,7 @@ private fun ExploreTitleBar(
                 hint = stringResource(Res.string.search_book_source),
                 modifier = Modifier.weight(1f),
             )
+            if (!eInk) Spacer(Modifier.width(8.dp))
             GroupMenu(groups, onGroup)
         }
         if (eInk) {
@@ -690,7 +698,7 @@ private fun GroupMenu(groups: List<String>, onGroup: (String) -> Unit) {
     val colors = AppTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        LiquidGlassIconButton(onClick = { expanded = true }) {
             Icon(
                 painter = painterResource(Res.drawable.ic_groups),
                 contentDescription = stringResource(Res.string.group),

@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -35,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
@@ -56,7 +60,9 @@ import io.legado.app.ui.compose.component.rememberPagerEdgeFlingBehavior
 import io.legado.app.ui.compose.component.rememberPagerHandoffNestedScrollConnection
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassCapsule
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarActions
 import io.legado.app.ui.root.OnRouteLifecycle
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -524,7 +530,10 @@ internal fun BookshelfTopBar(
                 tabCount = groups.size,
                 selectedIndex = selectedIndex,
                 indicatorColor = colors.accent,
-                modifier = Modifier.weight(1f).padding(start = DesignTokens.spacingLg),
+                modifier = Modifier.weight(1f)
+                    .padding(start = if (eInk) DesignTokens.spacingLg else 0.dp),
+                showIndicator = eInk,
+                tabSpacing = if (eInk) 0.dp else 8.dp,
             ) { index ->
                 val group = groups[index]
                 val title = if (showGroupCount) {
@@ -554,14 +563,31 @@ internal fun BookshelfTopBarContainer(
     content: @Composable RowScope.() -> Unit,
 ) {
     LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = DesignTokens.viewHeightXl),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            content()
-            actions()
+        if (LocalEInk.current) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = DesignTokens.viewHeightXl),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                content()
+                actions()
+            }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = DesignTokens.viewHeightXl),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = content,
+                )
+                Spacer(Modifier.width(8.dp))
+                LiquidGlassTopBarActions { actions() }
+            }
         }
     }
 }
@@ -569,17 +595,18 @@ internal fun BookshelfTopBarContainer(
 /** 顶栏标题 (对照 app 端 TitleBar 的 toolbar title): 样式2 显示分组名/书架, 样式1 无分组时占位 */
 @Composable
 internal fun RowScope.BookshelfTitleText(title: String) {
+    val startPadding = if (LocalEInk.current) DesignTokens.spacingLg else 6.dp
     Text(
         text = title,
         color = AppTheme.colors.primaryText,
         fontSize = 20.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f).padding(start = DesignTokens.spacingLg),
+        modifier = Modifier.weight(1f).padding(horizontal = startPadding),
     )
 }
 
-/** 单个分组 tab 项 (对照 app 端 style1.GroupTab) */
+/** 单个分组 tab 项 (对照 app 端 style1.GroupTab): 非 E-Ink 下每个 tab 是独立玻璃胶囊 */
 @Composable
 internal fun GroupTab(
     title: String,
@@ -589,17 +616,16 @@ internal fun GroupTab(
     onLongClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
-    Box(
-        Modifier
-            .heightIn(min = DesignTokens.viewHeightXl)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = DesignTokens.spacingDefault),
-        contentAlignment = Alignment.Center,
+    LiquidGlassCapsule(
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick,
     ) {
         Text(
             text = title,
             color = if (selected) colors.accent else colors.primaryText,
             fontSize = 14.sp,
+            fontWeight = if (selected && !eInk) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
         )
     }
