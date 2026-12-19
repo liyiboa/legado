@@ -181,3 +181,5 @@ ComposeUIViewController
 > 注: 上述 iOS target 代码在 Windows 上无法编译验证, 真实编译验证必须在 macOS 上进行
 > (`./gradlew :ui:compileKotlinIosArm64`)。UIAlertController/UNNotificationRequest 工厂方法
 > 与 NS_OPTIONS 位运算等少数 ObjC 桥接细节如遇编译报错, 按文件内 TODO 注释微调即可。
+
+> 共享 UI 说明: 液态玻璃悬浮底栏位于 `ui/src/sharedUiMain`，iOS 端（Skiko）通过同一套共享实现与 SkSL 运行时着色器自动生效。
