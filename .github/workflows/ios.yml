@@ -362,3 +362,4 @@ jobs:
       # 测试包不得抢占 releases/latest: 正式版链接要停在含安卓与桌面安装件的版本上
       prerelease: true
       name: multiplatform-test
+# iOS shared floating bar sync check
