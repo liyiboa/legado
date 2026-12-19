@@ -129,7 +129,6 @@ import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.syncGetString
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
-import io.legado.app.ui.compose.theme.LiquidGlass
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.liquidGlass
 import io.legado.app.ui.root.AppNavigator
