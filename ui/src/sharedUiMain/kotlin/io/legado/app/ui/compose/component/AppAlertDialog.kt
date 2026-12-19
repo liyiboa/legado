@@ -124,9 +124,7 @@ fun AppAlertDialogContent(
             }
             if (okButton != null || cancelButton != null || neutralButton != null) {
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(colors.fillet),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     // 布局对齐 AlertDialog：neutral 靠左，cancel/ok 靠右

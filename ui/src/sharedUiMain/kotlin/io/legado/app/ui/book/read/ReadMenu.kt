@@ -76,6 +76,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -92,6 +93,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -127,7 +129,9 @@ import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.syncGetString
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlass
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.liquidGlass
 import io.legado.app.ui.root.AppNavigator
 import io.legado.app.ui.root.AppOverlay
 import io.legado.app.ui.root.AppRoute
@@ -815,14 +819,26 @@ private fun ReadMenuTopBar(state: ReadMenuState) {
     val topBg = palette.surface
     val topText = palette.onSurface
     val chapterText = palette.secondaryText
+    val topBarShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+    val topBarDark = topBg.luminance() < 0.5f
     Column(
         Modifier
             .fillMaxWidth()
-            // 下缘真阴影(与底栏同源 4dp): 光源默认在上方, 阴影落在栏下方;
-            // 全宽贴屏幕顶, 左右/顶部阴影在屏外, 只露出下缘一条。
-            // E-Ink 下灰阶晕影会糊屏, 不加阴影, 用栏内 1dp 分隔线。
-            .then(if (eInk) Modifier else Modifier.shadow(4.dp))
-            .background(topBg)
+            // iOS 26 风格: 全宽液态玻璃顶栏 (底角 24dp 圆角 + 镜面/回光材质);
+            // E-Ink 维持原纯色底 + 1dp 分隔线, 不加阴影。
+            .then(
+                if (eInk) {
+                    Modifier.background(topBg)
+                } else {
+                    Modifier.liquidGlass(
+                        shape = topBarShape,
+                        color = topBg,
+                        elevation = 8.dp,
+                        alpha = 0.88f,
+                        isDarkGlass = topBarDark,
+                    )
+                }
+            )
             // 浮层顶栏逐帧跟随状态栏 insets (对齐原版 TitleBar insets listener 语义):
             // 菜单滑入与系统栏显隐动画并行时 padding 平滑增长, 无离散跳变;
             // 不逐帧跟随的事件化变体仅用于正文内容区 (占位避让, 动画期间零重排)。
@@ -1194,13 +1210,25 @@ private fun ReadMenuBottom(state: ReadMenuState) {
         // 先翻转 180° 加阴影再翻回, 阴影即投射到屏幕底部外侧的上方。
         // 注: 桌面端(Skiko) spot 阴影方向不随 layer 翻转反转, 底栏阴影偏淡属平台渲染行为, 非代码错误
         // shadow API, 保持与顶栏同源实现 (2026-08-06)。
+        val bottomBarShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val bottomBarDark = bg.luminance() < 0.5f
         Column(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { rotationX = 180f }
-                .shadow(4.dp)
-                .graphicsLayer { rotationX = 180f }
-                .background(if (eInk) Color.White else bg)
+                // iOS 26 风格液态玻璃底层面板 (顶角 24dp 圆角)
+                .then(
+                    if (eInk) {
+                        Modifier.background(Color.White)
+                    } else {
+                        Modifier.liquidGlass(
+                            shape = bottomBarShape,
+                            color = bg,
+                            elevation = 10.dp,
+                            alpha = 0.88f,
+                            isDarkGlass = bottomBarDark,
+                        )
+                    }
+                )
                 // 浮层底栏逐帧跟随导航栏 insets (与顶栏 platformStatusBarPadding 同理)
                 .platformNavigationBarPadding(),
         ) {
@@ -1324,13 +1352,25 @@ fun ReadMenuFab(
     focusable: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val eInk = LocalEInk.current
+    val fabDark = bg.luminance() < 0.5f
     Box(
         modifier
             .padding(DesignTokens.spacingLg)
             .size(40.dp)
-            .shadow(6.dp, CircleShape)
-            .clip(CircleShape)
-            .background(bg)
+            .then(
+                if (eInk) {
+                    Modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(bg)
+                } else {
+                    Modifier.liquidGlass(
+                        shape = CircleShape,
+                        color = bg,
+                        elevation = 10.dp,
+                        alpha = 0.88f,
+                        isDarkGlass = fabDark,
+                    )
+                }
+            )
             .then(if (focusable) Modifier.listItemFocus() else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

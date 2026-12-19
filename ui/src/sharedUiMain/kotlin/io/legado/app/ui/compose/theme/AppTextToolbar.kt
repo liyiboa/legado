@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalTextStyle
@@ -84,6 +85,7 @@ import io.legado.app.ui.compose.component.fastScrollPlatform
 import io.legado.app.ui.compose.platform.LocalOverlayTopInset
 import io.legado.app.ui.compose.platform.OverlayInsetGap
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.liquidGlass
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.back
 import legado.ui.generated.resources.copy
@@ -108,7 +110,7 @@ import kotlin.math.roundToInt
 // AndroidComposeView 而非 TextView, 拿不到那套, 故自绘对齐其规格。
 // 唯一按用户指定偏离 miuix: 阴影 8dp (miuix card_elevation 9dp), 背景走动态主题底栏色。
 // 文本工具条圆角: 原版 dialog_corner_radius 13.09dp 按统一令牌归整为 shapeMd (12dp, arco_radius_md)
-private val ToolbarShape = DesignTokens.shapeMd
+private val ToolbarShape = RoundedCornerShape(20.dp)
 private val ToolbarHeight = 50.dp // floating_toolbar_height
 private val ToolbarTextSize = 16.sp // floating_toolbar_text_size
 private val ToolbarElevation = 8.dp // 用户指定 (miuix card_elevation 9dp)
@@ -979,14 +981,19 @@ private fun ToolbarSurface(
 ) {
     Box(
         modifier
-            .then(if (eInk) Modifier else Modifier.shadow(ToolbarElevation, ToolbarShape))
-            .clip(ToolbarShape)
-            .background(AppTheme.colors.bottomBackground)
             .then(
                 if (eInk) {
-                    Modifier.border(DesignTokens.strokeThin, AppTheme.colors.primaryText, ToolbarShape)
-                } else {
                     Modifier
+                        .clip(ToolbarShape)
+                        .background(AppTheme.colors.bottomBackground)
+                        .border(DesignTokens.strokeThin, AppTheme.colors.primaryText, ToolbarShape)
+                } else {
+                    Modifier.liquidGlass(
+                        shape = ToolbarShape,
+                        color = AppTheme.colors.bottomBackground,
+                        elevation = ToolbarElevation,
+                        alpha = 0.88f,
+                    )
                 }
             ),
         content = { content() },

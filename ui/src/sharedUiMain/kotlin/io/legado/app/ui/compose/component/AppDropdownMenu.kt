@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.LocalContentColor
@@ -53,6 +54,7 @@ import io.legado.app.ui.compose.platform.BackLayerHandler
 import io.legado.app.ui.compose.platform.LocalOverlayTopInset
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassSurface
 import kotlin.math.max
 import kotlin.math.min
 
@@ -159,7 +161,7 @@ private fun MenuContainer(
             }
         }
     ) { if (it) 1f else 0f }
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier
             .onKeyEvent(onKeyEvent)
             .graphicsLayer {
@@ -168,10 +170,11 @@ private fun MenuContainer(
                 this.alpha = alpha
                 transformOrigin = transformOriginState.value
             },
-        shape = AppTheme.DesignTokens.shapeDefault,
+        shape = RoundedCornerShape(20.dp),
         color = AppTheme.colors.bottomBackground,
-        // material DropdownMenu 默认阴影: MenuElevation=8dp, 阴影色走默认 (不透明黑)
-        elevation = 8.dp,
+        elevation = 12.dp,
+        alpha = 0.88f,
+        contentColor = AppTheme.colors.menuText,
     ) {
         Column(
             modifier = Modifier

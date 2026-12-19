@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.liquidGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,25 +108,19 @@ fun UiToastHost(
                 enter = fadeIn(),
                 exit = fadeOut(tween(TOAST_EXIT_MILLIS)),
             ) {
-                val corner = 8.dp
-                val shadowOffset = 2.dp
+                // iOS 26 风格深色液态玻璃胶囊
                 Text(
                     text = current.text,
                     color = Color.White,
                     fontSize = 14.sp,
                     modifier = Modifier
-                        // 阴影自绘在 bounds 内, 与淡入淡出动画同步
-                        .drawBehind {
-                            val dy = shadowOffset.toPx()
-                            drawRoundRect(
-                                color = Color.Black.copy(alpha = 0.36f),
-                                topLeft = Offset(0f, dy),
-                                size = size.copy(height = size.height - dy),
-                                cornerRadius = CornerRadius(corner.toPx()),
-                            )
-                        }
-                        .padding(bottom = shadowOffset)
-                        .background(Color(0xE6212121), RoundedCornerShape(corner))
+                        .liquidGlass(
+                            shape = RoundedCornerShape(percent = 50),
+                            color = Color(0xFF1C1C1F),
+                            elevation = 10.dp,
+                            alpha = 0.80f,
+                            isDarkGlass = true,
+                        )
                         .padding(horizontal = DesignTokens.spacingLg, vertical = 10.dp),
                 )
             }

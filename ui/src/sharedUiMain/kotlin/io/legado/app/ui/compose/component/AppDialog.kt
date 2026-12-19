@@ -79,6 +79,7 @@ import io.legado.app.ui.compose.platform.bottomSheetBottomInsets
 import io.legado.app.ui.compose.platform.rememberVisibleStatusBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassSurface
 import io.legado.app.ui.compose.theme.ProvideWindowTextMenu
 import io.legado.app.ui.compose.theme.WithTextMenuWindowArea
 import io.legado.app.ui.root.PlatformCapabilityProviders
@@ -337,14 +338,16 @@ fun AppDialog(
 @Composable
 fun AppDialogSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = AppTheme.DesignTokens.shapeDefault,
+    shape: Shape = RoundedCornerShape(24.dp),
     color: Color = AppTheme.colors.fillet,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier,
         shape = shape,
         color = color,
+        elevation = 14.dp,
+        alpha = 0.68f,
         content = content,
     )
 }
@@ -458,13 +461,16 @@ fun AppSheetSurface(
     val tokens = AppTheme.DesignTokens
     val expand = LocalSheetExpandFraction.current
     val topOverlap = LocalSheetTopOverlap.current
-    Surface(
+    val sheetShape = RoundedCornerShape(
+        topStart = 28.dp * (1f - expand),
+        topEnd = 28.dp * (1f - expand),
+    )
+    LiquidGlassSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(
-            topStart = tokens.radiusLg * (1f - expand),
-            topEnd = tokens.radiusLg * (1f - expand),
-        ),
+        shape = sheetShape,
         color = AppTheme.colors.bottomBackground,
+        elevation = 16.dp,
+        alpha = 0.70f,
     ) {
         Box(
             Modifier

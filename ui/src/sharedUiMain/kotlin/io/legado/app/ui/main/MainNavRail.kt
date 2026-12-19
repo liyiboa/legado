@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.liquidGlass
 
 /** 侧栏宽度: 容纳底栏同款 24dp 图标 + 12sp 单行标签, 与 Material NavigationRail 同档 */
 private val MainNavRailWidth = 72.dp
@@ -36,11 +40,33 @@ fun MainNavRail(
     val colors = rememberMainNavColors()
     val eInk = LocalEInk.current
 
-    Row(Modifier.fillMaxHeight().background(colors.bar)) {
-        // 与底栏同序: 先 fillMax 再 insets 再定尺寸, 背景由外层铺满 inset 区
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .then(
+                if (eInk) {
+                    Modifier.background(colors.bar)
+                } else {
+                    Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                }
+            ),
+    ) {
+        // 与底栏同序: 先 fillMax 再 insets 再定尺寸; 非 E-Ink 用悬浮液态玻璃侧栏胶囊
         Column(
             Modifier
                 .fillMaxHeight()
+                .then(
+                    if (eInk) {
+                        Modifier
+                    } else {
+                        Modifier.liquidGlass(
+                            shape = RoundedCornerShape(28.dp),
+                            color = AppTheme.colors.bottomBackground,
+                            elevation = 12.dp,
+                            alpha = 0.82f,
+                        )
+                    }
+                )
                 .navigationBarsPadding()
                 .width(MainNavRailWidth),
         ) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -26,6 +27,8 @@ import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.liquidGlass
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.ic_more_vert
 import legado.ui.generated.resources.more_menu
@@ -63,10 +66,22 @@ fun SelectActionBar(
     val hasBgImage = remember(themeStore) {
         !themeStore.bgImagePath.isNullOrBlank()
     }
+    val eInk = LocalEInk.current
     Row(
         modifier
             .fillMaxWidth()
-            .background(if (hasBgImage) Color.Transparent else colors.bottomBackground)
+            .then(
+                if (eInk) {
+                    Modifier.background(if (hasBgImage) Color.Transparent else colors.bottomBackground)
+                } else {
+                    Modifier.liquidGlass(
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = colors.bottomBackground,
+                        elevation = 14.dp,
+                        alpha = 0.86f,
+                    )
+                }
+            )
             // 背景先铺满 (含手势条区) 再避让: 顺序颠倒背景就到不了手势条下
             .navigationBarsPadding()
             .padding(start = DesignTokens.spacingLg, top = DesignTokens.spacingDefault, end = DesignTokens.spacingDefault, bottom = DesignTokens.spacingDefault),

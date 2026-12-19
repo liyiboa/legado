@@ -97,6 +97,7 @@ import io.legado.app.ui.compose.platform.LocalEventBusProvider
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.debug.DialogPreviewLaunchers
 import io.legado.app.ui.dialog.TextInputDialog
@@ -1480,7 +1481,7 @@ private fun MyTabContent(navigator: AppNavigator) {
 private fun MyTabTitleBar(onHelp: () -> Unit) {
     val colors = AppTheme.colors
     val eInk = LocalEInk.current
-    Box(Modifier.fillMaxWidth().then(if (eInk) Modifier else Modifier.platformStatusBarPadding())) {
+    LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightMax).padding(start = DesignTokens.spacingLg),
             verticalAlignment = Alignment.CenterVertically,

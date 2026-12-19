@@ -1,5 +1,6 @@
 package io.legado.app.ui.compose.platform
 
+import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,9 +17,18 @@ import androidx.compose.ui.platform.LocalView
 actual fun PlatformDialogDim() {
     val view = LocalView.current
     DisposableEffect(view) {
-        view.findDialogWindow()?.let {
-            it.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            it.setDimAmount(0.6f)
+        view.findDialogWindow()?.let { window ->
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.6f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // iOS 26 液态玻璃质感: 对话框窗口后在 Android 12+ 做真实背景虚化,
+                // 半透明玻璃面板叠在虚化后的页面内容上。
+                runCatching {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val radius = (30f * view.resources.displayMetrics.density).toInt()
+                    window.setBackgroundBlurRadius(radius)
+                }
+            }
         }
         onDispose {}
     }

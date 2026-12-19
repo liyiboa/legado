@@ -45,7 +45,6 @@ fun DialogTitleBar(
     Row(
         modifier
             .fillMaxWidth()
-            .background(colors.bottomBackground)
             // 56dp 对照原 TitleBar/Toolbar minHeight=actionBarSize
             .heightIn(min = DesignTokens.viewHeightMax),
         verticalAlignment = Alignment.CenterVertically,

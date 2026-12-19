@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.compose.theme.LocalEInk
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.back
@@ -82,13 +83,8 @@ fun AppTitleBar(
 ) {
     val colors = AppTheme.colors
     val eInk = LocalEInk.current
-    Box(
-        // 不涂背景, 颜色由页面容器/壁纸层统一管; 背景先铺满 (含状态栏区) 的职责同层移交,
-        // 内容推到状态栏之下; eInk 不避让
-        modifier
-            .fillMaxWidth()
-            .then(if (eInk) Modifier else Modifier.platformStatusBarPadding()),
-    ) {
+    // iOS 26 风格悬浮液态玻璃顶栏; E-Ink 保持原平直无背景/不避让状态栏布局
+    LiquidGlassTopBar(modifier = modifier) {
         Row(
             Modifier
                 .fillMaxWidth()

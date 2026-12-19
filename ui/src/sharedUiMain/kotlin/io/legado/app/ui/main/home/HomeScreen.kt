@@ -57,6 +57,7 @@ import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.launch
@@ -299,7 +300,7 @@ private fun HomeTopBar(
     onSelectTab: (Int) -> Unit,
 ) {
     val colors = AppTheme.colors
-    Box(Modifier.fillMaxWidth().then(if (eInk) Modifier else Modifier.platformStatusBarPadding())) {
+    LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = DesignTokens.viewHeightXl).padding(start = DesignTokens.spacingLg),
             verticalAlignment = Alignment.CenterVertically,

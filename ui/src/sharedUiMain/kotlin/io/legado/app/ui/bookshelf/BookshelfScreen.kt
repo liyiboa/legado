@@ -56,6 +56,7 @@ import io.legado.app.ui.compose.component.rememberPagerEdgeFlingBehavior
 import io.legado.app.ui.compose.component.rememberPagerHandoffNestedScrollConnection
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.root.OnRouteLifecycle
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -552,13 +553,7 @@ internal fun BookshelfTopBarContainer(
     actions: @Composable RowScope.() -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val eInk = LocalEInk.current
-    Box(
-        // 不涂背景, 颜色由页面容器/壁纸层统一管; 内容推到状态栏之下, eInk 不避让
-        Modifier
-            .fillMaxWidth()
-            .then(if (eInk) Modifier else Modifier.platformStatusBarPadding())
-    ) {
+    LiquidGlassTopBar(modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
