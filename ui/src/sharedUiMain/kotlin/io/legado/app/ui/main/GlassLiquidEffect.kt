@@ -11,12 +11,27 @@ import androidx.compose.ui.graphics.RenderEffect
 internal expect fun isGlassLiquidSupported(): Boolean
 
 /**
- * 构造悬浮胶囊的玻璃背景效果: 提高饱和 (vibrancy) → 轻微模糊 → 圆角透镜折射。
+ * 通用液态玻璃运行时着色器效果:
+ * 提高饱和 → 轻微模糊 → 圆角矩形透镜折射 (支持景深项与色散)。
  *
- * 输入 layer 需要四周各留 [paddingPx] 的额外录制区域, 元素矩形从 (paddingPx, paddingPx) 开始,
- * 尺寸为 [widthPx] x [heightPx]。
+ * 输入 layer 四周需各留 [paddingPx] 的额外录制区域, 元素矩形从 (paddingPx, paddingPx) 开始,
+ * 尺寸为 [widthPx] x [heightPx], 四角半径为 [cornerRadiiPx] (tl, tr, br, bl)。
  */
-internal expect fun createGlassBarEffect(
+internal expect fun createLiquidGlassEffect(
+    widthPx: Float,
+    heightPx: Float,
+    paddingPx: Float,
+    cornerRadiiPx: FloatArray,
+    blurRadiusPx: Float,
+    saturation: Float,
+    refractionHeightPx: Float,
+    refractionAmountPx: Float,
+    depthEffect: Boolean,
+    chromaticAberration: Float,
+): RenderEffect?
+
+/** 悬浮胶囊背景效果 (YunX 同款: 饱和 1.5 + 4dp 模糊 + 24dp 胶囊折射)。 */
+internal fun createGlassBarEffect(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
@@ -25,20 +40,42 @@ internal expect fun createGlassBarEffect(
     saturation: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
-): RenderEffect?
+): RenderEffect? = createLiquidGlassEffect(
+    widthPx = widthPx,
+    heightPx = heightPx,
+    paddingPx = paddingPx,
+    cornerRadiiPx = floatArrayOf(cornerRadiusPx, cornerRadiusPx, cornerRadiusPx, cornerRadiusPx),
+    blurRadiusPx = blurRadiusPx,
+    saturation = saturation,
+    refractionHeightPx = refractionHeightPx,
+    refractionAmountPx = refractionAmountPx,
+    depthEffect = false,
+    chromaticAberration = 0f,
+)
 
-/**
- * 构造选中透镜的折射效果 (按压时出现, 包含景深项与 0.5 色散)。
- * [refractionHeightPx] / [refractionAmountPx] 为 0 时返回 null (未按压不折射, 与 YunX 一致)。
- */
-internal expect fun createGlassLensEffect(
+/** 选中透镜折射效果 (按压时出现, 含景深项与 0.5 色散)。 */
+internal fun createGlassLensEffect(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
     cornerRadiusPx: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
-): RenderEffect?
+): RenderEffect? {
+    if (refractionHeightPx <= 0f || refractionAmountPx <= 0f) return null
+    return createLiquidGlassEffect(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        paddingPx = paddingPx,
+        cornerRadiiPx = floatArrayOf(cornerRadiusPx, cornerRadiusPx, cornerRadiusPx, cornerRadiusPx),
+        blurRadiusPx = 0f,
+        saturation = 1f,
+        refractionHeightPx = refractionHeightPx,
+        refractionAmountPx = refractionAmountPx,
+        depthEffect = true,
+        chromaticAberration = 0.5f,
+    )
+}
 
 // ---------------------------------------------------------------------------
 // 着色器源码 (源自 compose-miuix-ui / Kyant0 AndroidLiquidGlass, Apache-2.0)

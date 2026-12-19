@@ -79,6 +79,7 @@ fun SelectActionBar(
                         color = colors.bottomBackground,
                         elevation = 14.dp,
                         alpha = 0.86f,
+                        useLocalBackdrop = false,
                     )
                 }
             )

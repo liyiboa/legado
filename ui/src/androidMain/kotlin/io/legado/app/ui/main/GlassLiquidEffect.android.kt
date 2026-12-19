@@ -6,67 +6,49 @@ import android.os.Build
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 
-// Android AGSL 实际实现 (API 33+): RuntimeShader 折射/色散 + 原生 BlurEffect 链。
-// 低版本返回 null, 由 UI 走 YunX 同款纯色兜底 (不启用毛玻璃)。
+// Android AGSL 实际实现 (API 33+): 通用液态玻璃折射/色散 + 原生 BlurEffect 链。
 
 private val glassShaderCache = HashMap<String, RuntimeShader>()
 
-private fun obtainShader(key: String, source: String): RuntimeShader {
-    return synchronized(glassShaderCache) {
+private fun obtainShader(key: String, source: String): RuntimeShader =
+    synchronized(glassShaderCache) {
         glassShaderCache.getOrPut(key) { RuntimeShader(source) }
     }
-}
 
 internal actual fun isGlassLiquidSupported(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-internal actual fun createGlassBarEffect(
+internal actual fun createLiquidGlassEffect(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
-    cornerRadiusPx: Float,
+    cornerRadiiPx: FloatArray,
     blurRadiusPx: Float,
     saturation: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
+    depthEffect: Boolean,
+    chromaticAberration: Float,
 ): RenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-    return createBarEffectApi33(
+    return createGlassEffectApi33(
         widthPx = widthPx,
         heightPx = heightPx,
         paddingPx = paddingPx,
-        cornerRadiusPx = cornerRadiusPx,
+        cornerRadiiPx = cornerRadiiPx,
         blurRadiusPx = blurRadiusPx,
         saturation = saturation,
         refractionHeightPx = refractionHeightPx,
         refractionAmountPx = refractionAmountPx,
+        depthEffect = depthEffect,
+        chromaticAberration = chromaticAberration,
     )
 }
 
-internal actual fun createGlassLensEffect(
-    widthPx: Float,
-    heightPx: Float,
-    paddingPx: Float,
-    cornerRadiusPx: Float,
-    refractionHeightPx: Float,
-    refractionAmountPx: Float,
-): RenderEffect? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-    if (refractionHeightPx <= 0f || refractionAmountPx <= 0f) return null
-    return createLensEffectApi33(
-        widthPx = widthPx,
-        heightPx = heightPx,
-        paddingPx = paddingPx,
-        cornerRadiusPx = cornerRadiusPx,
-        refractionHeightPx = refractionHeightPx,
-        refractionAmountPx = refractionAmountPx,
-        depthEffect = true,
-        chromaticAberration = 0.5f,
-    ).asComposeRenderEffect()
-}
-
-/** 把 [outer] 叠在 [inner] 外面: 先处理 inner 图像, 再把结果交给 outer。 */
-private fun chain(inner: android.graphics.RenderEffect?, outer: android.graphics.RenderEffect): android.graphics.RenderEffect =
+private fun chain(
+    inner: android.graphics.RenderEffect?,
+    outer: android.graphics.RenderEffect,
+): android.graphics.RenderEffect =
     if (inner != null) {
         android.graphics.RenderEffect.createChainEffect(outer, inner)
     } else {
@@ -74,15 +56,17 @@ private fun chain(inner: android.graphics.RenderEffect?, outer: android.graphics
     }
 
 @TargetApi(Build.VERSION_CODES.TIRAMISU)
-private fun createBarEffectApi33(
+private fun createGlassEffectApi33(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
-    cornerRadiusPx: Float,
+    cornerRadiiPx: FloatArray,
     blurRadiusPx: Float,
     saturation: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
+    depthEffect: Boolean,
+    chromaticAberration: Float,
 ): RenderEffect? {
     var effect: android.graphics.RenderEffect? = null
 
@@ -97,7 +81,6 @@ private fun createBarEffectApi33(
     }
 
     if (blurRadiusPx > 0f) {
-        // miuix 的 blur 半径与 sigma 换算系数 0.45 (对齐 YunX 观感)
         val sigma = blurRadiusPx * 0.45f
         val blurEffect = android.graphics.RenderEffect.createBlurEffect(
             sigma,
@@ -112,11 +95,11 @@ private fun createBarEffectApi33(
             widthPx = widthPx,
             heightPx = heightPx,
             paddingPx = paddingPx,
-            cornerRadiusPx = cornerRadiusPx,
+            cornerRadiiPx = cornerRadiiPx,
             refractionHeightPx = refractionHeightPx,
             refractionAmountPx = refractionAmountPx,
-            depthEffect = false,
-            chromaticAberration = 0f,
+            depthEffect = depthEffect,
+            chromaticAberration = chromaticAberration,
         )
         effect = chain(effect, lensEffect)
     }
@@ -129,7 +112,7 @@ private fun createLensEffectApi33(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
-    cornerRadiusPx: Float,
+    cornerRadiiPx: FloatArray,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
     depthEffect: Boolean,
@@ -147,7 +130,8 @@ private fun createLensEffectApi33(
     ).apply {
         setFloatUniform("size", widthPx, heightPx)
         setFloatUniform("offset", -paddingPx, -paddingPx)
-        setFloatUniform("cornerRadii", floatArrayOf(cornerRadiusPx, cornerRadiusPx, cornerRadiusPx, cornerRadiusPx))
+        val radii = if (cornerRadiiPx.size >= 4) cornerRadiiPx else FloatArray(4) { cornerRadiiPx.firstOrNull() ?: 0f }
+        setFloatUniform("cornerRadii", radii)
         setFloatUniform("refractionHeight", refractionHeightPx)
         setFloatUniform("refractionAmount", -refractionAmountPx)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)

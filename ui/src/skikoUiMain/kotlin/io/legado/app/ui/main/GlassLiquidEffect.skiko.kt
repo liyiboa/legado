@@ -12,32 +12,32 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 private val glassEffectCache = HashMap<String, RuntimeEffect>()
 private val glassBuilderCache = HashMap<String, RuntimeShaderBuilder>()
 
-private fun obtainRuntimeEffect(key: String, source: String): RuntimeEffect {
-    return synchronized(glassEffectCache) {
+private fun obtainRuntimeEffect(key: String, source: String): RuntimeEffect =
+    synchronized(glassEffectCache) {
         glassEffectCache.getOrPut(key) { RuntimeEffect.makeForShader(source) }
     }
-}
 
-private fun obtainBuilder(key: String, source: String): RuntimeShaderBuilder {
-    return synchronized(glassBuilderCache) {
+private fun obtainBuilder(key: String, source: String): RuntimeShaderBuilder =
+    synchronized(glassBuilderCache) {
         glassBuilderCache.getOrPut(key) { RuntimeShaderBuilder(obtainRuntimeEffect(key, source)) }
     }
-}
 
 private fun chain(inner: ImageFilter?, outer: ImageFilter): ImageFilter =
     if (inner != null) ImageFilter.makeCompose(outer, inner) else outer
 
 internal actual fun isGlassLiquidSupported(): Boolean = true
 
-internal actual fun createGlassBarEffect(
+internal actual fun createLiquidGlassEffect(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
-    cornerRadiusPx: Float,
+    cornerRadiiPx: FloatArray,
     blurRadiusPx: Float,
     saturation: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
+    depthEffect: Boolean,
+    chromaticAberration: Float,
 ): RenderEffect? = try {
     var effect: ImageFilter? = null
 
@@ -47,28 +47,28 @@ internal actual fun createGlassBarEffect(
             uniform("in_contrast", 1f)
             uniform("in_saturation", saturation)
         }
-        val colorFilter = ImageFilter.makeRuntimeShader(builder, "child", null)
-        effect = chain(effect, colorFilter)
+        effect = chain(effect, ImageFilter.makeRuntimeShader(builder, "child", null))
     }
 
     if (blurRadiusPx > 0f) {
         val sigma = blurRadiusPx * 0.45f
-        val blurFilter = ImageFilter.makeBlur(sigma, sigma, FilterTileMode.CLAMP)
-        effect = chain(effect, blurFilter)
+        effect = chain(effect, ImageFilter.makeBlur(sigma, sigma, FilterTileMode.CLAMP))
     }
 
     if (refractionHeightPx > 0f && refractionAmountPx > 0f) {
-        val lensFilter = createLensFilter(
-            widthPx = widthPx,
-            heightPx = heightPx,
-            paddingPx = paddingPx,
-            cornerRadiusPx = cornerRadiusPx,
-            refractionHeightPx = refractionHeightPx,
-            refractionAmountPx = refractionAmountPx,
-            depthEffect = false,
-            chromaticAberration = 0f,
+        effect = chain(
+            effect,
+            createLensFilter(
+                widthPx = widthPx,
+                heightPx = heightPx,
+                paddingPx = paddingPx,
+                cornerRadiiPx = cornerRadiiPx,
+                refractionHeightPx = refractionHeightPx,
+                refractionAmountPx = refractionAmountPx,
+                depthEffect = depthEffect,
+                chromaticAberration = chromaticAberration,
+            ),
         )
-        effect = chain(effect, lensFilter)
     }
 
     effect?.asComposeRenderEffect()
@@ -76,36 +76,11 @@ internal actual fun createGlassBarEffect(
     null
 }
 
-internal actual fun createGlassLensEffect(
-    widthPx: Float,
-    heightPx: Float,
-    paddingPx: Float,
-    cornerRadiusPx: Float,
-    refractionHeightPx: Float,
-    refractionAmountPx: Float,
-): RenderEffect? {
-    if (refractionHeightPx <= 0f || refractionAmountPx <= 0f) return null
-    return try {
-        createLensFilter(
-            widthPx = widthPx,
-            heightPx = heightPx,
-            paddingPx = paddingPx,
-            cornerRadiusPx = cornerRadiusPx,
-            refractionHeightPx = refractionHeightPx,
-            refractionAmountPx = refractionAmountPx,
-            depthEffect = true,
-            chromaticAberration = 0.5f,
-        ).asComposeRenderEffect()
-    } catch (_: Throwable) {
-        null
-    }
-}
-
 private fun createLensFilter(
     widthPx: Float,
     heightPx: Float,
     paddingPx: Float,
-    cornerRadiusPx: Float,
+    cornerRadiiPx: FloatArray,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
     depthEffect: Boolean,
@@ -123,7 +98,8 @@ private fun createLensFilter(
     ).apply {
         uniform("size", widthPx, heightPx)
         uniform("offset", -paddingPx, -paddingPx)
-        uniform("cornerRadii", floatArrayOf(cornerRadiusPx, cornerRadiusPx, cornerRadiusPx, cornerRadiusPx))
+        val radii = if (cornerRadiiPx.size >= 4) cornerRadiiPx else FloatArray(4) { cornerRadiiPx.firstOrNull() ?: 0f }
+        uniform("cornerRadii", radii)
         uniform("refractionHeight", refractionHeightPx)
         uniform("refractionAmount", -refractionAmountPx)
         uniform("depthEffect", if (depthEffect) 1f else 0f)

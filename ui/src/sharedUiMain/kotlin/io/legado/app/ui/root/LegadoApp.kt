@@ -97,6 +97,9 @@ import io.legado.app.ui.compose.platform.dismissTopLayer
 import io.legado.app.ui.compose.platform.handleBackKey
 import io.legado.app.ui.compose.platform.performBack
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.LocalLiquidGlassBackdrop
+import io.legado.app.ui.compose.theme.captureLiquidGlassBackdrop
+import io.legado.app.ui.compose.theme.rememberLiquidGlassBackdrop
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.config.BookshelfLayoutConfigDialog
 import io.legado.app.ui.config.BottomNavConfigDialog
@@ -387,11 +390,14 @@ fun LegadoApp(
         val focusManager = LocalFocusManager.current
         var rootFocusOwner by remember { mutableStateOf("none") } // none|root|descendant
         LaunchedEffect(Unit) { runCatching { rootFocusRequester.requestFocus() } }
+        // 全局液态玻璃背景源: 供 Dialog / BottomSheet / Popup 等独立窗口内的玻璃面板采样页面内容
+        val rootGlassBackdrop = rememberLiquidGlassBackdrop()
         CompositionLocalProvider(
             LocalPhotoSharedState provides photoShared,
             LocalSharedTransitionEnabled provides sharedTransitionEnabled,
             LocalSharedPageFlights provides sharedPageFlights,
             LocalSharedPageFlightSpec provides pageFlightSpec,
+            LocalLiquidGlassBackdrop provides rootGlassBackdrop,
         ) {
         // 官方共享转场作用域: 页栈与 Overlay 栈都必须在它之内 —— 共享元素的起止位全靠
         // 本作用域根的 lookahead 坐标换算, 跳窗口在 compose-ui 里直接抛
@@ -403,6 +409,7 @@ fun LegadoApp(
         Box(
             Modifier
                 .fillMaxSize()
+                .captureLiquidGlassBackdrop(rootGlassBackdrop)
                 .background(AppTheme.colors.background)
                 .focusRequester(rootFocusRequester)
                 .focusable()

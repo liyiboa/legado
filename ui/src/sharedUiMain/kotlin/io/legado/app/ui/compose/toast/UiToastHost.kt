@@ -120,6 +120,7 @@ fun UiToastHost(
                             elevation = 10.dp,
                             alpha = 0.80f,
                             isDarkGlass = true,
+                            useLocalBackdrop = false,
                         )
                         .padding(horizontal = DesignTokens.spacingLg, vertical = 10.dp),
                 )
