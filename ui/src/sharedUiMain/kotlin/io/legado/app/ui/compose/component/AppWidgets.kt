@@ -247,7 +247,12 @@ fun AppSwitch(
     val travel = boxWidth - thumbSize
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) travel else 0.dp,
-        animationSpec = if (eInk) snap() else spring(),
+        // 开关滑块: 液态玻璃透镜在轨道上滑动, 欠阻尼弹簧带轻微过冲回弹 (Q 弹)
+        animationSpec = if (eInk) snap() else spring(
+            dampingRatio = 0.58f,
+            stiffness = 480f,
+            visibilityThreshold = 0.5.dp,
+        ),
         label = "thumbOffset",
     )
     val trackGlassColor = if (checked) colors.accent else colors.bottomBackground
@@ -304,8 +309,10 @@ fun AppSwitch(
                                 shape = CircleShape,
                                 color = thumbGlassColor,
                                 elevation = 4.dp,
-                                alpha = 0.86f,
+                                alpha = 0.50f,
                                 isDarkGlass = isDark,
+                                // 滑块透镜叠在轨道上方: 走合成底图保持通透, 能透出下方轨道颜色
+                                useLocalBackdrop = false,
                                 refractionHeight = 10.dp,
                                 refractionAmount = 14.dp,
                                 blurRadius = 2.dp,
