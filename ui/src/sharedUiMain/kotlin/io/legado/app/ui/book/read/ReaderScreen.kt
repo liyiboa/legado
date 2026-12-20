@@ -19,9 +19,7 @@ import io.legado.app.ui.book.read.page.PageSelectionState
 import io.legado.app.ui.book.read.page.ReadViewComposable
 import io.legado.app.ui.book.read.page.SelectionGeometry
 import io.legado.app.ui.book.read.page.rememberReaderTextMeasurer
-import io.legado.app.ui.compose.theme.LocalLiquidGlassBackdrop
-import io.legado.app.ui.compose.theme.captureLiquidGlassBackdrop
-import io.legado.app.ui.compose.theme.rememberLiquidGlassBackdrop
+import io.legado.app.ui.compose.theme.AppTheme
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -124,8 +122,6 @@ fun ReaderScreen(
     // 阅读页统一测量器：正文绘制（PageContentCanvas）与预热（PageLayoutPrewarmEffect）
     // 必须共用同一实例，否则各带一份 LRU，预热暖的不是绘制取的那份
     val readerTextMeasurer = rememberReaderTextMeasurer()
-    // 阅读内容层独立录制, 供阅读菜单/悬浮按钮的液态玻璃着色器实时折射页面正文
-    val readBackdrop = rememberLiquidGlassBackdrop()
     Box(
         modifier
             .fillMaxSize()
@@ -134,34 +130,30 @@ fun ReaderScreen(
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .focusable()
     ) {
-        Box(Modifier.fillMaxSize().captureLiquidGlassBackdrop(readBackdrop)) {
-            CompositionLocalProvider(LocalReaderTextMeasurer provides readerTextMeasurer) {
-                ReadViewComposable(
-                    viewModel = state.viewModel,
-                    batteryLevel = batteryLevel,
-                    clockText = clockText,
-                    onClick = { actions.onPageClick() },
-                    onImageLongPress = { src, x, y -> actions.onImageLongPress(src, x, y) },
-                    onAction = { action -> actions.onPageAction(action) },
-                    onSelectionMenu = { text, geometry ->
-                        actions.onTextSelection(text, geometry)
-                    },
-                    // 点按取消选择等手势分支：同步关平台浮动菜单（对照原版 ACTION_DOWN →
-                    // textActionMenu.dismiss 同步语义，避免事件链异步延迟的"闪一下再消失"）
-                    onDismissSelectionMenu = { actions.onDismissTextActionMenu() },
-                    onUnderlineTap = { bookmark, anchor -> actions.onUnderlineTap(bookmark, anchor) },
-                    // 菜单可见让位判定含搜索菜单（对照原版 menuLayoutIsVisible =
-                    // readMenu.isVisible || searchMenu.isVisible）
-                    menuVisible = { state.menuState.isVisible || state.searchMenuState.rootVisible },
-                    onTextAreaMeasured = onTextAreaMeasured,
-                    externalSelection = state.selection,
-                )
-            }
+        CompositionLocalProvider(LocalReaderTextMeasurer provides readerTextMeasurer) {
+            ReadViewComposable(
+                viewModel = state.viewModel,
+                batteryLevel = batteryLevel,
+                clockText = clockText,
+                onClick = { actions.onPageClick() },
+                onImageLongPress = { src, x, y -> actions.onImageLongPress(src, x, y) },
+                onAction = { action -> actions.onPageAction(action) },
+                onSelectionMenu = { text, geometry ->
+                    actions.onTextSelection(text, geometry)
+                },
+                // 点按取消选择等手势分支：同步关平台浮动菜单（对照原版 ACTION_DOWN →
+                // textActionMenu.dismiss 同步语义，避免事件链异步延迟的"闪一下再消失"）
+                onDismissSelectionMenu = { actions.onDismissTextActionMenu() },
+                onUnderlineTap = { bookmark, anchor -> actions.onUnderlineTap(bookmark, anchor) },
+                // 菜单可见让位判定含搜索菜单（对照原版 menuLayoutIsVisible =
+                // readMenu.isVisible || searchMenu.isVisible）
+                menuVisible = { state.menuState.isVisible || state.searchMenuState.rootVisible },
+                onTextAreaMeasured = onTextAreaMeasured,
+                externalSelection = state.selection,
+            )
         }
-        CompositionLocalProvider(LocalLiquidGlassBackdrop provides readBackdrop) {
-            ReadMenuOverlay(state = state.menuState)
-            // 对照原版 activity_book_read.xml：SearchMenu 在 ReadMenu 之后（上层）
-            SearchMenuOverlay(state = state.searchMenuState)
-        }
+        ReadMenuOverlay(state = state.menuState)
+        // 对照原版 activity_book_read.xml：SearchMenu 在 ReadMenu 之后（上层）
+        SearchMenuOverlay(state = state.searchMenuState)
     }
 }

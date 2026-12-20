@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,16 +30,16 @@ import io.legado.app.ui.main.isGlassLiquidSupported
 /**
  * iOS 26 风格液态玻璃材质:
  *
- * - 平台支持且存在可用 [LiquidGlassBackdrop] 时走运行时着色器光学管线
- *   (非鸿蒙: Kyant0/AndroidLiquidGlass 的 drawBackdrop; 鸿蒙: 自研 AGSL/SkSL 着色器):
- *   提高饱和 → 模糊 → 边缘透镜折射 + 景深 + 色散, 让玻璃下方的真实页面内容在边缘发生弯折;
- * - 无背景源 (E-Ink / 不支持的平台 / 无消费背景的页面内条) 退化为程序化高光+渐变描边兜底。
+ * - 支持运行时着色器的平台走 Kyant0/AndroidLiquidGlass 的 drawBackdrop + Highlight/Shadow/InnerShadow:
+ *   提高饱和 → 模糊 → 边缘透镜折射 + 景深 + 色散 (使用主题合成底图, 不录制主窗口 RenderNode,
+ *   避免 RenderNode 循环导致 RenderThread 栈溢出);
+ * - E-Ink / 不支持着色器平台退化为程序化高光+渐变描边兜底。
  */
 
 /**
- * 有真实背景层时的平台绘制实现:
+ * 平台绘制实现:
  * - Android / 桌面 / iOS 走 Kyant0/AndroidLiquidGlass (nonOhosUiMain actual);
- * - 鸿蒙无库变体, 保留自研着色器实现 (ohosMain actual)。
+ * - 鸿蒙无库变体, 走程序化兜底 (ohosMain actual)。
  */
 @Composable
 internal expect fun Modifier.liquidGlassSurfaceEffect(
@@ -49,7 +48,6 @@ internal expect fun Modifier.liquidGlassSurfaceEffect(
     elevation: Dp,
     alpha: Float,
     dark: Boolean,
-    backdrop: LiquidGlassBackdrop,
     refractionHeight: Dp?,
     refractionAmount: Dp?,
     blurRadius: Dp?,
@@ -188,17 +186,7 @@ fun Modifier.liquidGlass(
     val eInk = LocalEInk.current
     if (eInk) return this.background(color, shape)
     val dark = isDarkGlass ?: AppTheme.colors.isDark
-    val shaderSupported = isGlassLiquidSupported()
-    val localBackdrop = if (useLocalBackdrop && shaderSupported) LocalLiquidGlassBackdrop.current else null
-
-    if (localBackdrop != null) {
-        DisposableEffect(localBackdrop) {
-            localBackdrop.acquire()
-            onDispose { localBackdrop.release() }
-        }
-    }
-
-    if (localBackdrop == null) {
+    if (!isGlassLiquidSupported()) {
         return this.proceduralLiquidGlass(shape, color, elevation, alpha, dark)
     }
 
@@ -208,7 +196,6 @@ fun Modifier.liquidGlass(
         elevation = elevation,
         alpha = alpha,
         dark = dark,
-        backdrop = localBackdrop,
         refractionHeight = refractionHeight,
         refractionAmount = refractionAmount,
         blurRadius = blurRadius,
@@ -232,7 +219,6 @@ fun Modifier.liquidGlassButton(
     color = AppTheme.colors.bottomBackground,
     elevation = elevation,
     alpha = alpha,
-    useLocalBackdrop = false,
     refractionHeight = 10.dp,
     refractionAmount = 14.dp,
     blurRadius = 0.dp,
