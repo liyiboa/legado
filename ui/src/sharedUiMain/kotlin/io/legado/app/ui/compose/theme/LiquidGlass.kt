@@ -22,21 +22,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
+import io.legado.app.ui.compose.platform.rememberWindowScreenOffset
+import io.legado.app.ui.main.createGlassLensEffect
 import io.legado.app.ui.main.isGlassLiquidSupported
+import kotlin.math.ceil
 
 /**
  * iOS 26 风格液态玻璃材质:
@@ -221,8 +235,18 @@ fun Modifier.liquidGlassButton(
     elevation: Dp = 10.dp,
     alpha: Float = 0.58f,
 ): Modifier {
+    val eInk = LocalEInk.current
+    val supported = isGlassLiquidSupported()
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val screenOffset by rememberWindowScreenOffset()
+    val base = AppTheme.colors.bottomBackground.copy(alpha = 1f)
+    val dark = AppTheme.colors.isDark
+
     // 所有玻璃按钮统一按压/长按放大 (底栏同款 Q 弹弹簧), 不消费事件不影响点击与长按
     var pressed by remember { mutableStateOf(false) }
+    var touchPosition by remember { mutableStateOf(Offset.Zero) }
+    var selfTopLeftWindow by remember { mutableStateOf<Offset?>(null) }
+    val lensLayer = rememberGraphicsLayer()
     val scale by animateFloatAsState(
         targetValue = if (pressed) LiquidGlassPressScale else 1f,
         animationSpec = spring(
@@ -232,18 +256,34 @@ fun Modifier.liquidGlassButton(
         ),
         label = "liquidGlassButtonBounce",
     )
+    // 按压液态玻璃透镜的出现/消失进度 (透镜叠加在按钮内容之上, 随触摸滑动)
+    val lensProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = 650f,
+            visibilityThreshold = 0.001f,
+        ),
+        label = "liquidGlassButtonLens",
+    )
     return this
+        .onGloballyPositioned { selfTopLeftWindow = it.positionInWindow() }
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
         .pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown(requireUnconsumed = false)
                 pressed = true
+                touchPosition = down.position
                 try {
                     do {
                         val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change != null && change.pressed) {
+                            touchPosition = change.position
+                        }
                     } while (event.changes.any { it.pressed })
                 } finally {
                     pressed = false
@@ -263,6 +303,114 @@ fun Modifier.liquidGlassButton(
             depthEffect = false,
             buttonStyle = true,
         )
+        .drawWithContent {
+            drawContent()
+            if (eInk || !supported) return@drawWithContent
+            if (backdrop != null && backdrop.isRecording) return@drawWithContent
+            val progress = lensProgress
+            if (progress <= 0.01f) return@drawWithContent
+            val minDim = size.minDimension
+            if (minDim <= 1f) return@drawWithContent
+
+            // 透镜圆片 (与底栏选中透镜同源: 10dp/14dp 折射 + 景深 + 0.5 色散)
+            val lensDiameter = (minDim * 0.82f).coerceAtLeast(1f)
+            val lensRadius = lensDiameter / 2f
+            val cx = touchPosition.x.coerceIn(
+                lensRadius.coerceAtMost(size.width / 2f),
+                (size.width - lensRadius).coerceAtLeast(size.width / 2f),
+            )
+            val cy = touchPosition.y.coerceIn(
+                lensRadius.coerceAtMost(size.height / 2f),
+                (size.height - lensRadius).coerceAtLeast(size.height / 2f),
+            )
+            val center = Offset(cx, cy)
+            val lensScale = 0.55f + (1.04f - 0.55f) * progress
+            val pad = ceil(14.dp.toPx() + 2.dp.toPx()).toInt()
+            val padF = pad.toFloat()
+            val layerSize = ceil(lensDiameter).toInt().coerceAtLeast(1) + pad * 2
+            val effect = createGlassLensEffect(
+                widthPx = lensDiameter,
+                heightPx = lensDiameter,
+                paddingPx = padF,
+                cornerRadiusPx = lensRadius,
+                refractionHeightPx = 10.dp.toPx(),
+                refractionAmountPx = 14.dp.toPx(),
+            )
+            val selfInScreen = selfTopLeftWindow?.plus(screenOffset)
+            val canUseCaptured = effect != null &&
+                backdrop != null &&
+                !backdrop.isRecording &&
+                backdrop.hasContent &&
+                backdrop.originInScreen != null &&
+                screenOffset == backdrop.captureWindowOffset &&
+                selfInScreen != null
+            if (effect != null) {
+                lensLayer.renderEffect = effect
+                lensLayer.record(IntSize(layerSize, layerSize)) {
+                    if (canUseCaptured && backdrop != null && selfInScreen != null) {
+                        val lensTopLeftScreen = selfInScreen + Offset(cx - lensRadius, cy - lensRadius)
+                        val delta = backdrop.originInScreen!! - lensTopLeftScreen
+                        translate(padF + delta.x, padF + delta.y) {
+                            drawLayer(backdrop.layer)
+                        }
+                    } else {
+                        val top = if (dark) lerp(base, Color.White, 0.18f) else lerp(base, Color.White, 0.42f)
+                        val mid = if (dark) lerp(base, Color.Black, 0.05f) else base
+                        val bottom = if (dark) lerp(base, Color.Black, 0.30f) else lerp(base, Color.Black, 0.12f)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    top.copy(alpha = 0.72f),
+                                    mid.copy(alpha = 0.72f),
+                                    bottom.copy(alpha = 0.72f),
+                                ),
+                                start = Offset(padF, padF),
+                                end = Offset(padF + lensDiameter, padF + lensDiameter),
+                            ),
+                            topLeft = Offset(padF, padF),
+                            size = Size(lensDiameter, lensDiameter),
+                        )
+                    }
+                }
+            }
+
+            val circle = Path().apply {
+                addOval(Rect(cx - lensRadius, cy - lensRadius, cx + lensRadius, cy + lensRadius))
+            }
+            withTransform({ scale(lensScale, lensScale, pivot = center) }) {
+                clipPath(circle) {
+                    if (effect != null) {
+                        translate(cx - lensRadius - padF, cy - lensRadius - padF) {
+                            drawLayer(lensLayer)
+                        }
+                    }
+                    // 中性底 + 顶部柔光, 与底栏选中透镜质感一致
+                    drawCircle(
+                        color = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                        radius = lensRadius,
+                        center = center,
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (dark) 0.16f else 0.32f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(cx - lensRadius * 0.28f, cy - lensRadius * 0.32f),
+                            radius = lensRadius * 1.1f,
+                        ),
+                        radius = lensRadius,
+                        center = center,
+                    )
+                }
+                drawCircle(
+                    color = Color.White.copy(alpha = if (dark) 0.24f else 0.45f),
+                    radius = (lensRadius - 0.5.dp.toPx()).coerceAtLeast(0.5f),
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+        }
 }
 
 /**

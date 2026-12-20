@@ -173,9 +173,9 @@ private fun MenuContainer(
         shape = RoundedCornerShape(20.dp),
         color = AppTheme.colors.bottomBackground,
         elevation = 12.dp,
-        alpha = 0.88f,
+        alpha = 0.55f,
         contentColor = AppTheme.colors.menuText,
-        // 菜单在独立 Popup 窗口: 禁用跨窗口 RenderNode 采样, 避免 native 崩溃
+        // 菜单在独立 Popup 窗口: 禁用跨窗口 RenderNode 采样, 保留透明合成底图 + 自研边缘折射
         useLocalBackdrop = false,
     ) {
         Column(

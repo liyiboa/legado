@@ -739,6 +739,7 @@ internal fun MainFloatingBottomBar(
             }
             Spacer(Modifier.width(searchGap))
             val searchInteraction = remember { MutableInteractionSource() }
+            val searchLabel = rememberString("search")
             val searchBackdropLayer = rememberGraphicsLayer()
             var searchOrigin by remember { mutableStateOf<Offset?>(null) }
             Box(
@@ -818,12 +819,25 @@ internal fun MainFloatingBottomBar(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = rememberPainter("ic_search"),
-                    contentDescription = rememberString("search"),
-                    tint = colors.item,
-                    modifier = Modifier.size(searchIconSize),
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(
+                        painter = rememberPainter("ic_search"),
+                        contentDescription = searchLabel,
+                        tint = colors.item,
+                        modifier = Modifier.size(searchIconSize),
+                    )
+                    Text(
+                        text = searchLabel,
+                        color = colors.item,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
