@@ -52,7 +52,7 @@ import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBarActions
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.LocalLiquidGlassTopBar
-import io.legado.app.ui.compose.theme.liquidGlass
+import io.legado.app.ui.compose.theme.liquidGlassButton
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.back
 import legado.ui.generated.resources.clear
@@ -202,13 +202,7 @@ fun AppSearchField(
     val rowModifier = if (glassCapsule) {
         baseModifier
             .height(DesignTokens.viewHeightDefault)
-            .liquidGlass(
-                shape = RoundedCornerShape(percent = 50),
-                color = AppTheme.colors.bottomBackground,
-                elevation = 5.dp,
-                alpha = 0.56f,
-                useLocalBackdrop = false,
-            )
+            .liquidGlassButton(shape = RoundedCornerShape(percent = 50))
             .padding(horizontal = DesignTokens.spacingDefault)
     } else {
         baseModifier
@@ -339,6 +333,8 @@ private fun SearchTagChip(text: String, onRemove: () -> Unit) {
 @Composable
 fun OverflowMenu(
     modifier: Modifier = Modifier,
+    /** 顶栏/书架等场景使用独立中性液态玻璃圆钮 (与底栏选中透镜同参数) */
+    glassButton: Boolean = false,
     onExpandedChange: (Boolean) -> Unit = {},
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
@@ -346,15 +342,26 @@ fun OverflowMenu(
     var expanded by remember { mutableStateOf(false) }
     // 只保留手动回调, 不挂 LaunchedEffect(expanded): 否则每次开合回调两次且首帧误报 false
     Box(modifier) {
-        IconButton(onClick = {
+        val onClick = {
             expanded = true
             onExpandedChange(true)
-        }) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_more_vert),
-                contentDescription = stringResource(Res.string.more_menu),
-                tint = colors.primaryText,
-            )
+        }
+        if (glassButton) {
+            LiquidGlassIconButton(onClick = onClick) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_more_vert),
+                    contentDescription = stringResource(Res.string.more_menu),
+                    tint = colors.primaryText,
+                )
+            }
+        } else {
+            IconButton(onClick = onClick) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_more_vert),
+                    contentDescription = stringResource(Res.string.more_menu),
+                    tint = colors.primaryText,
+                )
+            }
         }
         AppDropdownMenu(
             expanded = expanded,

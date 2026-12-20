@@ -369,7 +369,6 @@ private fun HomeTopBar(
 private fun HomeTabItem(title: String, selected: Boolean, onClick: () -> Unit) {
     val colors = AppTheme.colors
     LiquidGlassCapsule(
-        selected = selected,
         onClick = onClick,
     ) {
         Text(

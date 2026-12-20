@@ -348,6 +348,9 @@ fun AppDialogSurface(
         color = color,
         elevation = 14.dp,
         alpha = 0.68f,
+        // Dialog 是独立窗口: 不能采样主窗口 RenderNode, 否则跨窗口绘制可能触发 native 崩溃;
+        // Android 12+ 窗口背景已有系统 blur, 这里用程序化玻璃兜底
+        useLocalBackdrop = false,
         content = content,
     )
 }
@@ -471,6 +474,8 @@ fun AppSheetSurface(
         color = AppTheme.colors.bottomBackground,
         elevation = 16.dp,
         alpha = 0.70f,
+        // 底部弹层同样是独立窗口, 禁用跨窗口 RenderNode 采样
+        useLocalBackdrop = false,
     ) {
         Box(
             Modifier

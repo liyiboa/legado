@@ -36,6 +36,8 @@ class LiquidGlassBackdrop internal constructor(
     internal val layer: GraphicsLayer,
 ) {
     internal var originInScreen: Offset? by mutableStateOf(null)
+    /** 录制该背景的窗口在屏幕上的偏移 (用于判定跨窗口采样, 避免不同窗口间绘制 RenderNode 崩溃) */
+    internal var captureWindowOffset: Offset = Offset.Zero
     internal var hasContent: Boolean = false
     internal var isRecording: Boolean = false
     internal var consumers by mutableIntStateOf(0)
@@ -114,6 +116,10 @@ private class LiquidGlassCaptureNode(
 
     private var coordinates: LayoutCoordinates? = null
 
+    init {
+        backdrop.captureWindowOffset = screenOffset
+    }
+
     override fun ContentDrawScope.draw() {
         drawContent()
         // 读取 consumers 状态: 无消费方时停止录制, 避免全屏双绘
@@ -140,6 +146,7 @@ private class LiquidGlassCaptureNode(
 
     fun updateScreenOffset(offset: Offset) {
         screenOffset = offset
+        backdrop.captureWindowOffset = offset
         updateOrigin()
     }
 

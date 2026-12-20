@@ -548,6 +548,7 @@ internal fun BookshelfTopBar(
                     onClick = { onGroupClick(group.groupId) },
                     onLongClick = { onGroupLongClick(group) },
                 )
+                // 选中态仅由文字样式表达, 玻璃容器保持中性同参数
             }
         } else {
             // 无分组时占位 (CommonMain 无 R.string.bookshelf, 用 key 兜底返回 key 本身)
@@ -586,7 +587,7 @@ internal fun BookshelfTopBarContainer(
                     content = content,
                 )
                 Spacer(Modifier.width(8.dp))
-                LiquidGlassTopBarActions { actions() }
+                actions()
             }
         }
     }
@@ -617,7 +618,6 @@ internal fun GroupTab(
 ) {
     val colors = AppTheme.colors
     LiquidGlassCapsule(
-        selected = selected,
         onClick = onClick,
         onLongClick = onLongClick,
     ) {

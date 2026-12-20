@@ -44,6 +44,11 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     alpha: Float,
     dark: Boolean,
     backdrop: LiquidGlassBackdrop,
+    refractionHeight: Dp?,
+    refractionAmount: Dp?,
+    blurRadius: Dp?,
+    useVibrancy: Boolean,
+    chromaticAberration: Float,
 ): Modifier {
     val effectLayer = rememberGraphicsLayer()
     val screenOffset by rememberWindowScreenOffset()
@@ -87,9 +92,9 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
                     radii[3] = shape.bottomStart.toPx(s, this).coerceIn(0f, maxR)
                 }
                 val band = size.minDimension * 0.42f
-                val refractionHeightPx = minOf(20.dp.toPx(), band)
-                val refractionAmountPx = minOf(18.dp.toPx(), band)
-                val blurPx = 4.dp.toPx()
+                val refractionHeightPx = minOf((refractionHeight ?: 20.dp).toPx(), band)
+                val refractionAmountPx = minOf((refractionAmount ?: 18.dp).toPx(), band)
+                val blurPx = (blurRadius ?: 4.dp).toPx()
                 val pad = ceil(refractionAmountPx + blurPx * 2f).toInt().coerceAtLeast(10)
                 val layerW = ceil(size.width).toInt().coerceAtLeast(1) + pad * 2
                 val layerH = ceil(size.height).toInt().coerceAtLeast(1) + pad * 2
@@ -100,11 +105,11 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
                     paddingPx = pad.toFloat(),
                     cornerRadiiPx = radii,
                     blurRadiusPx = blurPx,
-                    saturation = 1.45f,
+                    saturation = if (useVibrancy) 1.45f else 1f,
                     refractionHeightPx = refractionHeightPx,
                     refractionAmountPx = refractionAmountPx,
                     depthEffect = true,
-                    chromaticAberration = 0.5f,
+                    chromaticAberration = chromaticAberration,
                 )
                 if (effect != null) {
                     effectLayer.renderEffect = effect

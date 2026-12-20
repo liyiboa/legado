@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
@@ -68,6 +70,7 @@ import io.legado.app.ui.root.rememberSharedCoverSourceBinding
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -572,14 +575,15 @@ fun BookshelfTopBar(content: @Composable RowScope.() -> Unit) {
 @Composable
 fun BookshelfActions(callbacks: BookshelfActionsCallbacks) {
     val colors = AppTheme.colors
-    IconButton(onClick = callbacks.onOpenSearch) {
+    LiquidGlassIconButton(onClick = callbacks.onOpenSearch) {
         Icon(
             painter = painterResource(Res.drawable.ic_search),
             contentDescription = stringResource(Res.string.search),
             tint = colors.primaryText,
         )
     }
-    OverflowMenu { dismiss ->
+    Spacer(Modifier.width(8.dp))
+    OverflowMenu(glassButton = true) { dismiss ->
         // 刷新: 等价下拉刷新 (onRefresh), 无下拉手势的端 (如桌面) 走此入口
         ShelfMenuItem("refresh") { dismiss(); callbacks.onRefresh() }
         ShelfMenuItem("force_refresh_book") { dismiss(); callbacks.onRefreshShelf() }

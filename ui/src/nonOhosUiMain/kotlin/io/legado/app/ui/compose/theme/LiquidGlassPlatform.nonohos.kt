@@ -62,8 +62,18 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     alpha: Float,
     dark: Boolean,
     backdrop: LiquidGlassBackdrop,
+    refractionHeight: Dp?,
+    refractionAmount: Dp?,
+    blurRadius: Dp?,
+    useVibrancy: Boolean,
+    chromaticAberration: Float,
 ): Modifier {
     val screenOffset by rememberWindowScreenOffset()
+    // 跨窗口 (Dialog / Popup / BottomSheet 独立窗口) 不采样主窗口 RenderNode:
+    // 把另一窗口的 GraphicsLayer 画进当前窗口在硬件渲染下可能直接 native 崩溃, 退化为程序化玻璃兜底。
+    if (screenOffset != backdrop.captureWindowOffset) {
+        return this.proceduralLiquidGlass(shape, color, elevation, alpha, dark)
+    }
     val libraryBackdrop = remember(backdrop, screenOffset) {
         ScreenOffsetLayerBackdrop(backdrop, screenOffset)
     }
@@ -72,19 +82,22 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     // 着色器生效时降低染色不透明度, 让折射/色散背景透出来 (与自研实现保持一致)
     val topAlpha = minOf(alpha, 0.42f)
     val bottomAlpha = minOf(alpha, 0.32f)
+    val blurDp = blurRadius ?: 8.dp
+    val lensHeightDp = refractionHeight ?: 24.dp
+    val lensAmountDp = refractionAmount ?: 24.dp
 
     return this.drawBackdrop(
         backdrop = libraryBackdrop,
         shape = { shape },
         effects = {
-            vibrancy()
-            blur(8f.dp.toPx())
-            if (shape is CornerBasedShape) {
+            if (useVibrancy) vibrancy()
+            if (blurDp > 0.dp) blur(blurDp.toPx())
+            if (shape is CornerBasedShape && lensHeightDp > 0.dp && lensAmountDp > 0.dp) {
                 lens(
-                    refractionHeight = 24f.dp.toPx(),
-                    refractionAmount = 24f.dp.toPx(),
+                    refractionHeight = lensHeightDp.toPx(),
+                    refractionAmount = lensAmountDp.toPx(),
                     depthEffect = true,
-                    chromaticAberration = true,
+                    chromaticAberration = chromaticAberration > 0f,
                 )
             }
         },

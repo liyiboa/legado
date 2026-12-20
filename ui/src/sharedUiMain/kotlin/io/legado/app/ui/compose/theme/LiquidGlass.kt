@@ -50,9 +50,14 @@ internal expect fun Modifier.liquidGlassSurfaceEffect(
     alpha: Float,
     dark: Boolean,
     backdrop: LiquidGlassBackdrop,
+    refractionHeight: Dp?,
+    refractionAmount: Dp?,
+    blurRadius: Dp?,
+    useVibrancy: Boolean,
+    chromaticAberration: Float,
 ): Modifier
 
-private fun Modifier.proceduralLiquidGlass(
+internal fun Modifier.proceduralLiquidGlass(
     shape: Shape,
     color: Color,
     elevation: Dp,
@@ -173,6 +178,12 @@ fun Modifier.liquidGlass(
     /** null = 跟随当前主题; 深色玻璃 (如深色 Toast) 可显式传 true */
     isDarkGlass: Boolean? = null,
     useLocalBackdrop: Boolean = true,
+    /** null = 平台默认面板参数; 传值时覆盖折射/模糊 (按键参数与悬浮底栏选中透镜一致) */
+    refractionHeight: Dp? = null,
+    refractionAmount: Dp? = null,
+    blurRadius: Dp? = null,
+    useVibrancy: Boolean = true,
+    chromaticAberration: Float = 0.5f,
 ): Modifier {
     val eInk = LocalEInk.current
     if (eInk) return this.background(color, shape)
@@ -198,8 +209,36 @@ fun Modifier.liquidGlass(
         alpha = alpha,
         dark = dark,
         backdrop = localBackdrop,
+        refractionHeight = refractionHeight,
+        refractionAmount = refractionAmount,
+        blurRadius = blurRadius,
+        useVibrancy = useVibrancy,
+        chromaticAberration = chromaticAberration,
     )
 }
+
+/**
+ * 顶栏/书架等独立玻璃按钮材质:
+ * 不染强调色 (中性 bottomBackground), 光学参数与悬浮底栏选中状态透镜一致
+ * (10dp/14dp 折射 + 景深 + 0.5 色散, 无模糊/饱和度增强)。
+ */
+@Composable
+fun Modifier.liquidGlassButton(
+    shape: Shape,
+    elevation: Dp = 5.dp,
+    alpha: Float = 0.58f,
+): Modifier = liquidGlass(
+    shape = shape,
+    color = AppTheme.colors.bottomBackground,
+    elevation = elevation,
+    alpha = alpha,
+    useLocalBackdrop = false,
+    refractionHeight = 10.dp,
+    refractionAmount = 14.dp,
+    blurRadius = 0.dp,
+    useVibrancy = false,
+    chromaticAberration = 0.5f,
+)
 
 /**
  * 液态玻璃容器: 代替普通 Surface 作为弹窗/菜单/面板背景。

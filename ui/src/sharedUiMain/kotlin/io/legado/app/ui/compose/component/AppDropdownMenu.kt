@@ -175,6 +175,8 @@ private fun MenuContainer(
         elevation = 12.dp,
         alpha = 0.88f,
         contentColor = AppTheme.colors.menuText,
+        // 菜单在独立 Popup 窗口: 禁用跨窗口 RenderNode 采样, 避免 native 崩溃
+        useLocalBackdrop = false,
     ) {
         Column(
             modifier = Modifier
