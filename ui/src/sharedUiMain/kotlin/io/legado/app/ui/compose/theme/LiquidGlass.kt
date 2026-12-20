@@ -31,32 +31,11 @@ import io.legado.app.ui.main.isGlassLiquidSupported
 /**
  * iOS 26 风格液态玻璃材质:
  *
- * - 支持运行时着色器的平台走 Kyant0/AndroidLiquidGlass 的 drawBackdrop + Highlight/Shadow/InnerShadow:
- *   提高饱和 → 模糊 → 边缘透镜折射 + 景深 + 色散 (使用主题合成底图, 不录制主窗口 RenderNode,
- *   避免 RenderNode 循环导致 RenderThread 栈溢出);
+ * - 支持运行时着色器的平台走自研 [liquidGlassSurfaceEffect]:
+ *   提高饱和 → 模糊 → 边缘透镜折射 + 景深 + 色散 (有真实背景采集时采样页面内容,
+ *   否则使用主题表面渐变合成底图, 不依赖第三方液态玻璃库);
  * - E-Ink / 不支持着色器平台退化为程序化高光+渐变描边兜底。
  */
-
-/**
- * 平台绘制实现:
- * - Android / 桌面 / iOS 走 Kyant0/AndroidLiquidGlass (nonOhosUiMain actual);
- * - 鸿蒙无库变体, 走程序化兜底 (ohosMain actual)。
- */
-@Composable
-internal expect fun Modifier.liquidGlassSurfaceEffect(
-    shape: Shape,
-    color: Color,
-    elevation: Dp,
-    alpha: Float,
-    dark: Boolean,
-    backdrop: LiquidGlassBackdrop?,
-    refractionHeight: Dp?,
-    refractionAmount: Dp?,
-    blurRadius: Dp?,
-    useVibrancy: Boolean,
-    chromaticAberration: Float,
-    buttonStyle: Boolean = false,
-): Modifier
 
 internal fun Modifier.proceduralLiquidGlass(
     shape: Shape,
