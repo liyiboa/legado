@@ -466,9 +466,9 @@ internal fun MainFloatingBottomBar(
         modifier = modifier.fillMaxWidth().padding(bottom = metrics.bottomMargin),
     ) {
         val horizontalBarPadding = 14.dp
-        val searchButtonSize = 52.dp
+        val searchButtonSize = capsuleHeight
         val searchGap = 10.dp
-        val searchIconSize = 22.dp
+        val searchIconSize = iconSize.dp
         val availableCapsuleWidth =
             (maxWidth - horizontalBarPadding * 2 - searchButtonSize - searchGap).coerceAtLeast(0.dp)
         val measuredLabelWidth = remember(labels, textMeasurer) {
@@ -489,6 +489,7 @@ internal fun MainFloatingBottomBar(
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalBarPadding),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(capsuleWidthDp).height(capsuleHeight)) {
@@ -736,7 +737,7 @@ internal fun MainFloatingBottomBar(
                 },
         )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(searchGap))
             val searchInteraction = remember { MutableInteractionSource() }
             val searchBackdropLayer = rememberGraphicsLayer()
             var searchOrigin by remember { mutableStateOf<Offset?>(null) }
@@ -746,7 +747,7 @@ internal fun MainFloatingBottomBar(
                     .onGloballyPositioned { coords ->
                         if (coords.size.width > 0) searchOrigin = coords.positionInWindow()
                     }
-                    .pressBounce(searchInteraction, pressedScale = 0.90f)
+                    .pressBounce(searchInteraction)
                     .shadow(
                         elevation = 10.dp,
                         shape = CircleShape,

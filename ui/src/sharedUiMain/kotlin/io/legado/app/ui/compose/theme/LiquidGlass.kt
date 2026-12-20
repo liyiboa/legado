@@ -1,6 +1,10 @@
 package io.legado.app.ui.compose.theme
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -22,7 +30,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
@@ -210,19 +220,50 @@ fun Modifier.liquidGlassButton(
     shape: Shape,
     elevation: Dp = 10.dp,
     alpha: Float = 0.58f,
-): Modifier = liquidGlass(
-    shape = shape,
-    color = AppTheme.colors.bottomBackground,
-    elevation = elevation,
-    alpha = alpha,
-    refractionHeight = 24.dp,
-    refractionAmount = 24.dp,
-    blurRadius = 4.dp,
-    useVibrancy = true,
-    chromaticAberration = 0f,
-    depthEffect = false,
-    buttonStyle = true,
-)
+): Modifier {
+    // 所有玻璃按钮统一按压/长按放大 (底栏同款 Q 弹弹簧), 不消费事件不影响点击与长按
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) LiquidGlassPressScale else 1f,
+        animationSpec = spring(
+            dampingRatio = LiquidGlassPressDamping,
+            stiffness = LiquidGlassPressStiffness,
+            visibilityThreshold = 0.001f,
+        ),
+        label = "liquidGlassButtonBounce",
+    )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                pressed = true
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    pressed = false
+                }
+            }
+        }
+        .liquidGlass(
+            shape = shape,
+            color = AppTheme.colors.bottomBackground,
+            elevation = elevation,
+            alpha = alpha,
+            refractionHeight = 24.dp,
+            refractionAmount = 24.dp,
+            blurRadius = 4.dp,
+            useVibrancy = true,
+            chromaticAberration = 0f,
+            depthEffect = false,
+            buttonStyle = true,
+        )
+}
 
 /**
  * 液态玻璃容器: 代替普通 Surface 作为弹窗/菜单/面板背景。

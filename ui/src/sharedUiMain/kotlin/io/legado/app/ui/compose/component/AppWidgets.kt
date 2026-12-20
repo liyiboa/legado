@@ -61,6 +61,8 @@ import io.legado.app.ui.compose.platform.rememberColor
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.liquidGlass
+import io.legado.app.ui.compose.theme.pressBounceOnTouch
 
 /**
  * MD2 风格组件包装件（plan §1.8）：包装 androidx.compose.material (M2) 组件并
@@ -237,42 +239,88 @@ fun AppSwitch(
         else -> thumbNormal
     }
 
-    val trackWidth = 34.dp
-    val trackHeight = 14.dp
-    val thumbSize = 20.dp
-    val boxWidth = 36.dp // thumb 20dp 在 track 两端各溢出 1dp
-    val travel = boxWidth - thumbSize // 16dp
+    val eInk = LocalEInk.current
+    val boxWidth = 48.dp
+    val thumbSize = 26.dp
+    val trackWidth = 42.dp
+    val trackHeight = 26.dp
+    val travel = boxWidth - thumbSize
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) travel else 0.dp,
-        animationSpec = if (LocalEInk.current) snap() else spring(),
+        animationSpec = if (eInk) snap() else spring(),
         label = "thumbOffset",
     )
+    val trackGlassColor = if (checked) colors.accent else colors.bottomBackground
+    val thumbGlassColor = if (enabled) Color.White else thumbDisabled
+    val bounceModifier = if (enabled) Modifier.pressBounceOnTouch() else Modifier
+    val enabledAlpha = if (enabled) 1f else 0.45f
 
-    // 视觉盒固定 36×20(作为居中内容),命中区放大不撑高行
+    // 视觉盒固定 48×26(作为居中内容), 命中区扩到 ≥48dp 不撑高行
     val visual: @Composable () -> Unit = {
         Box(
             Modifier.size(width = boxWidth, height = thumbSize),
             contentAlignment = Alignment.CenterStart,
         ) {
+            // 轨道: iOS 26 液态玻璃胶囊 (选中强调色玻璃 / 未选中性玻璃)
             Box(
                 Modifier
                     .align(Alignment.Center)
                     .size(width = trackWidth, height = trackHeight)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(trackColor),
+                    .then(
+                        if (eInk) {
+                            Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(trackColor)
+                        } else {
+                            Modifier.liquidGlass(
+                                shape = RoundedCornerShape(percent = 50),
+                                color = trackGlassColor,
+                                elevation = 2.dp,
+                                alpha = 0.70f,
+                                isDarkGlass = isDark,
+                                refractionHeight = 24.dp,
+                                refractionAmount = 24.dp,
+                                blurRadius = 4.dp,
+                                useVibrancy = true,
+                                chromaticAberration = 0f,
+                                depthEffect = false,
+                                buttonStyle = true,
+                            )
+                        }
+                    ),
             )
+            // 滑块: 玻璃透镜圆钮 (10dp/14dp 景深+色散, 随开关滑动)
             Box(
                 Modifier
                     .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                     .size(thumbSize)
-                    .shadow(2.dp, CircleShape)
-                    .background(thumbColor, CircleShape),
+                    .then(
+                        if (eInk) {
+                            Modifier
+                                .shadow(2.dp, CircleShape)
+                                .background(thumbColor, CircleShape)
+                        } else {
+                            Modifier.liquidGlass(
+                                shape = CircleShape,
+                                color = thumbGlassColor,
+                                elevation = 4.dp,
+                                alpha = 0.86f,
+                                isDarkGlass = isDark,
+                                refractionHeight = 10.dp,
+                                refractionAmount = 14.dp,
+                                blurRadius = 2.dp,
+                                useVibrancy = true,
+                                chromaticAberration = 0.5f,
+                                depthEffect = true,
+                                buttonStyle = true,
+                            )
+                        }
+                    ),
             )
         }
     }
 
-    // 外层测量恒为 36×20 保持行高;命中区扩到 ≥48dp(SwitchCompat 触摸目标),
-    // requiredSizeIn 让 toggleable 层溢出居中而不影响外层测量。
+    // 外层测量恒为 48×26 保持行高; 命中区扩到 ≥48dp(SwitchCompat 触摸目标)。
     Box(
         modifier.size(width = boxWidth, height = thumbSize),
         contentAlignment = Alignment.Center,
@@ -291,9 +339,11 @@ fun AppSwitch(
                         onValueChange = onCheckedChange,
                     ),
                 contentAlignment = Alignment.Center,
-            ) { visual() }
+            ) {
+                Box(Modifier.alpha(enabledAlpha).then(bounceModifier)) { visual() }
+            }
         } else {
-            visual()
+            Box(Modifier.alpha(enabledAlpha).then(bounceModifier)) { visual() }
         }
     }
 }
