@@ -54,6 +54,7 @@ internal fun Modifier.liquidGlassSurfaceEffect(
     blurRadius: Dp?,
     useVibrancy: Boolean,
     chromaticAberration: Float,
+    depthEffect: Boolean = false,
     buttonStyle: Boolean = false,
 ): Modifier {
     val screenOffset by rememberWindowScreenOffset()
@@ -62,11 +63,12 @@ internal fun Modifier.liquidGlassSurfaceEffect(
     var selfTopLeftWindow by remember { mutableStateOf<Offset?>(null) }
 
     val base = color.copy(alpha = 1f)
-    val blurDp = blurRadius ?: if (buttonStyle) 4.dp else 8.dp
-    val lensHeightDp = refractionHeight ?: if (buttonStyle) 10.dp else 24.dp
-    val lensAmountDp = refractionAmount ?: if (buttonStyle) 14.dp else 24.dp
+    // 默认与悬浮底栏胶囊一致: 4dp 模糊 + 24dp/24dp 透镜
+    val blurDp = blurRadius ?: 4.dp
+    val lensHeightDp = refractionHeight ?: 24.dp
+    val lensAmountDp = refractionAmount ?: 24.dp
     val saturation = if (useVibrancy) 1.5f else 1f
-    val surfaceTint = if (buttonStyle) 0.36f else (alpha * 0.35f).coerceIn(0f, 0.34f)
+    val surfaceTint = if (buttonStyle) 0.40f else (alpha * 0.35f).coerceIn(0f, 0.34f)
     val baseAlpha = if (buttonStyle) {
         (alpha * 0.72f).coerceIn(0.36f, 0.72f)
     } else {
@@ -97,6 +99,8 @@ internal fun Modifier.liquidGlassSurfaceEffect(
         )
         .clip(shape)
         .drawBehind {
+            // 录制采集层期间跳过玻璃背景绘制, 消除采集层与玻璃效果层的 RenderNode 循环
+            if (backdrop != null && backdrop.isRecording) return@drawBehind
             val elementSize = size
             val outline = shape.createOutline(elementSize, layoutDirection, this)
             val path = when (outline) {
@@ -140,7 +144,7 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                     saturation = saturation,
                     refractionHeightPx = lensHeightPx,
                     refractionAmountPx = lensAmountPx,
-                    depthEffect = true,
+                    depthEffect = depthEffect,
                     chromaticAberration = chromaticAberration,
                 )
                 if (effect != null) {

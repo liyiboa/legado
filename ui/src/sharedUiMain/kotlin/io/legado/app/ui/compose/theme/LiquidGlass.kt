@@ -163,8 +163,10 @@ fun Modifier.liquidGlass(
     refractionAmount: Dp? = null,
     blurRadius: Dp? = null,
     useVibrancy: Boolean = true,
-    chromaticAberration: Float = 0.5f,
-    /** 独立按钮材质: 对齐悬浮底栏玻璃 (vibrancy+blur+同款描边/阴影, 关闭库默认镜面高光) */
+    chromaticAberration: Float = 0f,
+    /** 默认对齐底栏胶囊: 默认透镜不做景深增强 */
+    depthEffect: Boolean = false,
+    /** 独立按钮材质: 表面染色/白边/投影对齐底栏胶囊 */
     buttonStyle: Boolean = false,
 ): Modifier {
     val eInk = LocalEInk.current
@@ -193,31 +195,32 @@ fun Modifier.liquidGlass(
         blurRadius = blurRadius,
         useVibrancy = useVibrancy,
         chromaticAberration = chromaticAberration,
+        depthEffect = depthEffect,
         buttonStyle = buttonStyle,
     )
 }
 
 /**
  * 顶栏/书架等独立玻璃按钮材质:
- * 不染强调色 (中性 bottomBackground), 光学参数与悬浮底栏选中状态透镜一致
- * (10dp/14dp 折射 + 景深 + 0.5 色散, 无模糊/饱和度增强)。
+ * 与悬浮底栏胶囊完全同一组参数: 饱和 1.5 + 4dp 模糊 + 24dp/24dp 默认透镜折射
+ * + 40% 表面染色 + 同款 1dp 渐变白边。
  */
 @Composable
 fun Modifier.liquidGlassButton(
     shape: Shape,
-    elevation: Dp = 5.dp,
+    elevation: Dp = 10.dp,
     alpha: Float = 0.58f,
 ): Modifier = liquidGlass(
     shape = shape,
     color = AppTheme.colors.bottomBackground,
     elevation = elevation,
     alpha = alpha,
-    refractionHeight = 10.dp,
-    refractionAmount = 14.dp,
-    // 按底栏胶囊调试: 饱和 1.5 + 4dp 模糊 + 10/14 景深/色散 + 同款白边(无库默认高光)
+    refractionHeight = 24.dp,
+    refractionAmount = 24.dp,
     blurRadius = 4.dp,
     useVibrancy = true,
-    chromaticAberration = 0.5f,
+    chromaticAberration = 0f,
+    depthEffect = false,
     buttonStyle = true,
 )
 

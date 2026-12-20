@@ -64,7 +64,6 @@ fun MainNavRail(
                             color = AppTheme.colors.bottomBackground,
                             elevation = 12.dp,
                             alpha = 0.82f,
-                            useLocalBackdrop = false,
                         )
                     }
                 )
