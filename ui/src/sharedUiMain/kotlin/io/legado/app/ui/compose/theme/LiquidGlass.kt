@@ -53,6 +53,7 @@ internal expect fun Modifier.liquidGlassSurfaceEffect(
     blurRadius: Dp?,
     useVibrancy: Boolean,
     chromaticAberration: Float,
+    buttonStyle: Boolean = false,
 ): Modifier
 
 internal fun Modifier.proceduralLiquidGlass(
@@ -182,6 +183,8 @@ fun Modifier.liquidGlass(
     blurRadius: Dp? = null,
     useVibrancy: Boolean = true,
     chromaticAberration: Float = 0.5f,
+    /** 独立按钮材质: 对齐悬浮底栏玻璃 (vibrancy+blur+同款描边/阴影, 关闭库默认镜面高光) */
+    buttonStyle: Boolean = false,
 ): Modifier {
     val eInk = LocalEInk.current
     if (eInk) return this.background(color, shape)
@@ -201,6 +204,7 @@ fun Modifier.liquidGlass(
         blurRadius = blurRadius,
         useVibrancy = useVibrancy,
         chromaticAberration = chromaticAberration,
+        buttonStyle = buttonStyle,
     )
 }
 
@@ -221,9 +225,11 @@ fun Modifier.liquidGlassButton(
     alpha = alpha,
     refractionHeight = 10.dp,
     refractionAmount = 14.dp,
-    blurRadius = 0.dp,
-    useVibrancy = false,
+    // 按底栏胶囊调试: 饱和 1.5 + 4dp 模糊 + 10/14 景深/色散 + 同款白边(无库默认高光)
+    blurRadius = 4.dp,
+    useVibrancy = true,
     chromaticAberration = 0.5f,
+    buttonStyle = true,
 )
 
 /**

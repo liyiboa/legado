@@ -21,4 +21,5 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     blurRadius: Dp?,
     useVibrancy: Boolean,
     chromaticAberration: Float,
+    buttonStyle: Boolean,
 ): Modifier = proceduralLiquidGlass(shape, color, elevation, alpha, dark)

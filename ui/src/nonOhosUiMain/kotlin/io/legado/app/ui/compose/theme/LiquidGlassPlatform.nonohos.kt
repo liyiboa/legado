@@ -9,8 +9,11 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
@@ -61,15 +64,31 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     blurRadius: Dp?,
     useVibrancy: Boolean,
     chromaticAberration: Float,
+    buttonStyle: Boolean,
 ): Modifier {
     val base = color.copy(alpha = 1f)
-    // 背景底图透明度跟随玻璃 alpha, 既保留玻璃通透感又保证正文可读
-    val baseAlpha = (alpha * 0.92f).coerceIn(0.42f, 0.92f)
-    val backdrop = remember(base, dark, baseAlpha) {
+    // 背景底图透明度: 按钮对齐底栏的 40% 表面叠色 (更通透), 面板保持可读性
+    val baseAlpha = if (buttonStyle) {
+        (alpha * 0.72f).coerceIn(0.36f, 0.72f)
+    } else {
+        (alpha * 0.92f).coerceIn(0.42f, 0.92f)
+    }
+    val backdrop = remember(base, dark, baseAlpha, buttonStyle) {
         ThemedGlassBackdrop {
-            val top = if (dark) lerp(base, Color.White, 0.10f) else lerp(base, Color.White, 0.30f)
+            // 按钮底图加大明暗差, 让 10/14 透镜在按钮边缘能看到和底栏一致的弯折/色散
+            val top = when {
+                dark && buttonStyle -> lerp(base, Color.White, 0.18f)
+                dark -> lerp(base, Color.White, 0.10f)
+                buttonStyle -> lerp(base, Color.White, 0.42f)
+                else -> lerp(base, Color.White, 0.30f)
+            }
             val mid = if (dark) lerp(base, Color.Black, 0.05f) else base
-            val bottom = if (dark) lerp(base, Color.Black, 0.22f) else lerp(base, Color.Black, 0.08f)
+            val bottom = when {
+                dark && buttonStyle -> lerp(base, Color.Black, 0.30f)
+                dark -> lerp(base, Color.Black, 0.22f)
+                buttonStyle -> lerp(base, Color.Black, 0.12f)
+                else -> lerp(base, Color.Black, 0.08f)
+            }
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
@@ -84,9 +103,8 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
         }
     }
 
-    // 深色模式适配: 不用库默认的白色 50% Plus 镜面高光 (暗底上突兀),
-    // 改用低强度 Ambient 柔光 + 更深的环境阴影; 浅色保留 Default 高光。
-    val highlight = remember(dark) {
+    // 面板高光: 浅色 Default, 深色 Ambient 柔光; 按钮不走库的镜面高光, 改画底栏同款白边
+    val highlight: Highlight = remember(dark) {
         if (dark) {
             Highlight(
                 width = 0.5.dp,
@@ -108,8 +126,14 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
             )
         }
     }
-    val shadow = remember(dark, elevation) {
-        if (dark) {
+    val shadow = remember(dark, elevation, buttonStyle) {
+        if (buttonStyle) {
+            Shadow(
+                radius = if (dark) 15.dp else 12.dp,
+                offset = DpOffset(0.dp, 5.dp),
+                color = Color.Black.copy(alpha = if (dark) 0.28f else 0.12f),
+            )
+        } else if (dark) {
             Shadow(
                 radius = 16.dp,
                 offset = DpOffset(0.dp, 6.dp),
@@ -141,10 +165,36 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
         }
     }
 
-    val blurDp = blurRadius ?: 8.dp
+    val blurDp = blurRadius ?: if (buttonStyle) 4.dp else 8.dp
     val lensHeightDp = refractionHeight ?: 24.dp
     val lensAmountDp = refractionAmount ?: 24.dp
-    val surfaceTint = (alpha * 0.35f).coerceIn(0f, 0.34f)
+    val surfaceTint = if (buttonStyle) 0.36f else (alpha * 0.35f).coerceIn(0f, 0.34f)
+
+    // 按钮: 复刻悬浮底栏胶囊的 1dp 渐变描边 (顶部亮/底部淡), 深浅主题 alpha 与底栏一致
+    val drawRim: (DrawScope.() -> Unit)? = if (buttonStyle) {
+        {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val path = when (outline) {
+                is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+                is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+                is Outline.Generic -> outline.path
+            }
+            drawPath(
+                path = path,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (dark) 0.22f else 0.45f),
+                        Color.White.copy(alpha = if (dark) 0.03f else 0.10f),
+                    ),
+                    startY = 0f,
+                    endY = size.height,
+                ),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+    } else {
+        null
+    }
 
     return this.drawBackdrop(
         backdrop = backdrop,
@@ -161,11 +211,12 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
                 )
             }
         },
-        highlight = { highlight },
+        highlight = if (buttonStyle) null else { { highlight } },
         shadow = { shadow },
-        innerShadow = { innerShadow },
+        innerShadow = if (buttonStyle) null else { { innerShadow } },
         onDrawSurface = {
             drawRect(color = base, alpha = surfaceTint)
         },
+        onDrawFront = drawRim,
     )
 }
