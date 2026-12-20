@@ -398,6 +398,7 @@ fun MainRoute(
         bottomBarIconSize = appConfig.bottomBarIconSize,
         bottomBarHeight = appConfig.bottomBarHeight,
         bottomBarLabelMode = appConfig.bottomBarLabelMode,
+        onSearchClick = { navigator.push(AppRoute.Search()) },
     )
 }
 

@@ -19,22 +19,29 @@ package io.legado.app.ui.main
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.MutatorMutex
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
@@ -88,6 +95,8 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -105,6 +114,8 @@ import io.legado.app.ui.compose.platform.rememberPainter
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.rememberVisibleNavigationBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.liquidGlassButton
+import io.legado.app.ui.compose.theme.pressBounce
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -119,6 +130,9 @@ import kotlinx.coroutines.launch
 
 /** 主界面内容区底部需要让出的额外高度 (悬浮底栏压在内容上方时由各 tab 列表消费)。 */
 val LocalMainBottomBarInset = compositionLocalOf { 0.dp }
+
+/** 悬浮底栏是否带独立搜索按钮 (书架顶栏据此隐藏顶部搜索图标, 避免重复入口)。 */
+val LocalMainBottomBarHasSearch = compositionLocalOf { false }
 
 /** 悬浮底栏几何: 胶囊高度与离系统导航条的底部留白。 */
 @Stable
@@ -341,6 +355,8 @@ internal fun MainFloatingBottomBar(
     labelMode: Int,
     backdrop: MainBackdrop,
     modifier: Modifier = Modifier,
+    /** 右上角/底栏最右侧独立搜索圆钮点击 (MainRoute 推入 Search 路由) */
+    onSearchClick: () -> Unit = {},
     /** 内容 pager 连续页面位置 (currentPage + currentPageOffsetFraction): 横向滑页时透镜跟手移动 */
     pagePositionProvider: () -> Float = { 0f },
     /** 内容 pager 是否正在滚动 (拖动/惯性): 滚动期间透镜保持折射放大效果 */
@@ -353,6 +369,8 @@ internal fun MainFloatingBottomBar(
     val density = LocalDensity.current
     val metrics = rememberFloatingBottomBarMetrics(barHeight, labelMode, tags.size)
     val capsuleHeight = metrics.capsuleHeight
+    val labels = tags.map { rememberString(it.navLabelKey()) }
+    val textMeasurer = rememberTextMeasurer()
 
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selectedIndex)
@@ -442,19 +460,40 @@ internal fun MainFloatingBottomBar(
     var capsuleOrigin by remember { mutableStateOf<Offset?>(null) }
     val tabWidthPx = if (tags.isEmpty()) 0f else (totalWidthPx - innerPadPx * 2f) / tags.size
 
-    Box(
-        modifier = modifier.padding(
-            start = BarHorizontalPadding,
-            end = BarHorizontalPadding,
-            bottom = metrics.bottomMargin,
-        ),
-        contentAlignment = Alignment.TopStart,
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().padding(bottom = metrics.bottomMargin),
     ) {
+        val horizontalBarPadding = 14.dp
+        val searchButtonSize = 52.dp
+        val searchGap = 10.dp
+        val searchIconSize = 22.dp
+        val availableCapsuleWidth =
+            (maxWidth - horizontalBarPadding * 2 - searchButtonSize - searchGap).coerceAtLeast(0.dp)
+        val measuredLabelWidth = remember(labels, textMeasurer) {
+            labels.maxOfOrNull { textMeasurer.measure(it, TextStyle(fontSize = 11.sp)).size.width } ?: 0
+        }
+        val labelWidthDp = with(density) { measuredLabelWidth.toDp() }
+        val desiredTabWidth = maxOf(64.dp, labelWidthDp + 18.dp)
+        val maxTabWidth = if (tags.isEmpty()) 0.dp else {
+            ((availableCapsuleWidth - BarInnerPadding * 2) / tags.size).coerceAtLeast(0.dp)
+        }
+        val tabWidthDp =
+            if (maxTabWidth > 0.dp) minOf(desiredTabWidth, maxTabWidth) else desiredTabWidth
+        val targetCapsuleWidth = (tabWidthDp * tags.size + BarInnerPadding * 2).coerceAtLeast(0.dp)
+        val capsuleWidthDp by animateDpAsState(
+            targetValue = targetCapsuleWidth,
+            animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            label = "floatingBarCapsuleWidth",
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalBarPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(capsuleWidthDp).height(capsuleHeight)) {
         // 胶囊主体 (背景 + 可见图标 + 隐藏图标副本), 按压缩放 1 + 16dp/宽度, 拖动时整体 rubber-band 偏移
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(capsuleHeight)
+                .fillMaxSize()
                 .onGloballyPositioned { coords ->
                     if (coords.size.width > 0) {
                         capsuleOrigin = coords.positionInWindow()
@@ -621,6 +660,7 @@ internal fun MainFloatingBottomBar(
                     val selected = index == selectedIndex
                     FloatingBarItem(
                         tag = tag,
+                        label = labels.getOrElse(index) { "" },
                         selected = selected,
                         tint = if (selected) colors.accent else colors.item,
                         showLabel = true,
@@ -640,8 +680,7 @@ internal fun MainFloatingBottomBar(
             // 隐藏的全强调色图标行: 录制进 iconsBackdrop 供选中透镜采样放大
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(capsuleHeight)
+                    .fillMaxSize()
                     .padding(vertical = BarInnerPadding)
                     .captureLensIcons(iconsBackdrop)
                     .padding(horizontal = BarInnerPadding)
@@ -652,6 +691,7 @@ internal fun MainFloatingBottomBar(
                     val selected = index == selectedIndex
                     LensBarItem(
                         tag = tag,
+                        label = labels.getOrElse(index) { "" },
                         selected = selected,
                         showLabel = true,
                         iconSize = iconSize,
@@ -665,8 +705,7 @@ internal fun MainFloatingBottomBar(
         // 选中透镜 (叠加在胶囊之上, 不被胶囊形状裁剪: 按压放大可溢出胶囊上下边)
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(capsuleHeight)
+                .fillMaxSize()
                 .drawBehind {
                     drawGlassLens(
                         glassSupported = glassSupported,
@@ -694,6 +733,30 @@ internal fun MainFloatingBottomBar(
                     )
                 },
         )
+            }
+            Spacer(Modifier.weight(1f))
+            val searchInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(searchButtonSize)
+                    .pressBounce(searchInteraction, pressedScale = 0.90f)
+                    .liquidGlassButton(shape = CircleShape, elevation = 8.dp, alpha = 0.68f)
+                    .clickable(
+                        interactionSource = searchInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onSearchClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = rememberPainter("ic_search"),
+                    contentDescription = rememberString("search"),
+                    tint = colors.item,
+                    modifier = Modifier.size(searchIconSize),
+                )
+            }
+        }
     }
 }
 
@@ -880,13 +943,13 @@ private fun DrawScope.drawGlassLens(
 @Composable
 private fun RowScope.FloatingBarItem(
     tag: String,
+    label: String,
     selected: Boolean,
     tint: Color,
     showLabel: Boolean,
     iconSize: Int,
     onItemClick: () -> Unit,
 ) {
-    val label = rememberString(tag.navLabelKey())
     val painter = rememberPainter(tag.navIconKey(selected))
     Column(
         modifier = Modifier
@@ -928,13 +991,13 @@ private fun RowScope.FloatingBarItem(
 @Composable
 private fun RowScope.LensBarItem(
     tag: String,
+    label: String,
     selected: Boolean,
     showLabel: Boolean,
     iconSize: Int,
     tint: Color,
     scaleProvider: () -> Float,
 ) {
-    val label = rememberString(tag.navLabelKey())
     val painter = rememberPainter(tag.navIconKey(selected))
     Column(
         modifier = Modifier

@@ -115,6 +115,8 @@ fun MainScreen(
     bottomBarIconSize: Int,
     bottomBarHeight: Int,
     bottomBarLabelMode: Int,
+    /** 底栏最右侧独立搜索钮点击 (仅悬浮底栏模式显示; 传 Search 路由) */
+    onSearchClick: () -> Unit = {},
 ) {
     val pagerState = rememberPagerState(initialPage = initialPage) { visibleTags.size }
     val mainGestureRange = remember(pagerState) { PagerGestureRange() }
@@ -243,6 +245,7 @@ fun MainScreen(
             ) {
                 CompositionLocalProvider(
                     LocalMainBottomBarInset provides metrics.contentBottomInset(),
+                    LocalMainBottomBarHasSearch provides true,
                 ) {
                     pager(Modifier.fillMaxSize())
                 }
@@ -257,6 +260,7 @@ fun MainScreen(
                 labelMode = bottomBarLabelMode,
                 backdrop = backdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                onSearchClick = onSearchClick,
                 pagePositionProvider = {
                     pagerState.currentPage + pagerState.currentPageOffsetFraction
                 },

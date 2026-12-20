@@ -71,6 +71,7 @@ import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LiquidGlassIconButton
+import io.legado.app.ui.main.LocalMainBottomBarHasSearch
 import io.legado.app.ui.main.LocalMainBottomBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -575,14 +576,17 @@ fun BookshelfTopBar(content: @Composable RowScope.() -> Unit) {
 @Composable
 fun BookshelfActions(callbacks: BookshelfActionsCallbacks) {
     val colors = AppTheme.colors
-    LiquidGlassIconButton(onClick = callbacks.onOpenSearch) {
-        Icon(
-            painter = painterResource(Res.drawable.ic_search),
-            contentDescription = stringResource(Res.string.search),
-            tint = colors.primaryText,
-        )
+    // 手机悬浮底栏模式下搜索入口已移至底栏最右侧独立圆钮, 顶栏只保留溢出菜单
+    if (!LocalMainBottomBarHasSearch.current) {
+        LiquidGlassIconButton(onClick = callbacks.onOpenSearch) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_search),
+                contentDescription = stringResource(Res.string.search),
+                tint = colors.primaryText,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
     }
-    Spacer(Modifier.width(8.dp))
     OverflowMenu(glassButton = true) { dismiss ->
         // 刷新: 等价下拉刷新 (onRefresh), 无下拉手势的端 (如桌面) 走此入口
         ShelfMenuItem("refresh") { dismiss(); callbacks.onRefresh() }
