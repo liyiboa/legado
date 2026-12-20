@@ -114,7 +114,6 @@ import io.legado.app.ui.compose.platform.rememberPainter
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.rememberVisibleNavigationBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
-import io.legado.app.ui.compose.theme.liquidGlassButton
 import io.legado.app.ui.compose.theme.pressBounce
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -739,11 +738,77 @@ internal fun MainFloatingBottomBar(
             }
             Spacer(Modifier.weight(1f))
             val searchInteraction = remember { MutableInteractionSource() }
+            val searchBackdropLayer = rememberGraphicsLayer()
+            var searchOrigin by remember { mutableStateOf<Offset?>(null) }
             Box(
                 modifier = Modifier
                     .size(searchButtonSize)
+                    .onGloballyPositioned { coords ->
+                        if (coords.size.width > 0) searchOrigin = coords.positionInWindow()
+                    }
                     .pressBounce(searchInteraction, pressedScale = 0.90f)
-                    .liquidGlassButton(shape = CircleShape, elevation = 8.dp, alpha = 0.68f)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.22f),
+                        spotColor = Color.Black.copy(alpha = 0.32f),
+                    )
+                    .clip(CircleShape)
+                    .drawBehind {
+                        if (glassSupported) {
+                            val contentOrigin = backdrop.originInWindow
+                            val originNow = searchOrigin
+                            if (backdrop.hasContent && contentOrigin != null && originNow != null) {
+                                val delta = contentOrigin - originNow
+                                val layerW = ceil(size.width).toInt() + barPadPx * 2
+                                val layerH = ceil(size.height).toInt() + barPadPx * 2
+                                val effect = createGlassBarEffect(
+                                    widthPx = size.width,
+                                    heightPx = size.height,
+                                    paddingPx = barPadPx.toFloat(),
+                                    cornerRadiusPx = size.height / 2f,
+                                    blurRadiusPx = blurRadiusPx,
+                                    saturation = 1.5f,
+                                    refractionHeightPx = barRefractionHeightPx,
+                                    refractionAmountPx = barRefractionAmountPx,
+                                )
+                                if (effect != null) {
+                                    searchBackdropLayer.renderEffect = effect
+                                    searchBackdropLayer.record(IntSize(layerW, layerH)) {
+                                        translate(barPadPx + delta.x, barPadPx + delta.y) {
+                                            drawLayer(backdrop.layer)
+                                        }
+                                    }
+                                    translate(-barPadPx.toFloat(), -barPadPx.toFloat()) {
+                                        drawLayer(searchBackdropLayer)
+                                    }
+                                }
+                            }
+                            // 与悬浮底栏胶囊完全一致的 40% 表面染色 + 1dp 渐变白边
+                            drawRoundRect(
+                                color = containerColor,
+                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                            )
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isDark) 0.22f else 0.45f),
+                                        Color.White.copy(alpha = if (isDark) 0.03f else 0.10f),
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height,
+                                ),
+                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                                style = Stroke(width = rimStrokePx),
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = containerColor,
+                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                            )
+                        }
+                    }
                     .clickable(
                         interactionSource = searchInteraction,
                         indication = LocalIndication.current,
