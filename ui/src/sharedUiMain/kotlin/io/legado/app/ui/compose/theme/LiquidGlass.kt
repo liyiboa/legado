@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ internal expect fun Modifier.liquidGlassSurfaceEffect(
     elevation: Dp,
     alpha: Float,
     dark: Boolean,
+    backdrop: LiquidGlassBackdrop?,
     refractionHeight: Dp?,
     refractionAmount: Dp?,
     blurRadius: Dp?,
@@ -192,6 +194,13 @@ fun Modifier.liquidGlass(
     if (!isGlassLiquidSupported()) {
         return this.proceduralLiquidGlass(shape, color, elevation, alpha, dark)
     }
+    val localBackdrop = if (useLocalBackdrop) LocalLiquidGlassBackdrop.current else null
+    if (localBackdrop != null) {
+        DisposableEffect(localBackdrop) {
+            localBackdrop.acquire()
+            onDispose { localBackdrop.release() }
+        }
+    }
 
     return this.liquidGlassSurfaceEffect(
         shape = shape,
@@ -199,6 +208,7 @@ fun Modifier.liquidGlass(
         elevation = elevation,
         alpha = alpha,
         dark = dark,
+        backdrop = localBackdrop,
         refractionHeight = refractionHeight,
         refractionAmount = refractionAmount,
         blurRadius = blurRadius,

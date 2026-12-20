@@ -16,6 +16,7 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     elevation: Dp,
     alpha: Float,
     dark: Boolean,
+    backdrop: LiquidGlassBackdrop?,
     refractionHeight: Dp?,
     refractionAmount: Dp?,
     blurRadius: Dp?,

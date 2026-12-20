@@ -99,7 +99,9 @@ import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarHost
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.platform.platformStatusBarHeight
 import io.legado.app.ui.debug.DialogPreviewLaunchers
 import io.legado.app.ui.dialog.TextInputDialog
 import io.legado.app.ui.main.MainScreen
@@ -1407,10 +1409,19 @@ private fun MyTabContent(navigator: AppNavigator) {
     // 对照 MyFragment.onCompatOptionsItemSelected: menu_help → showHelp("appHelp")
     var showAppHelp by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
-        // 顶栏 (对照 fragment_my_config.xml 的 TitleBar title=my + main_my.xml 的 help 图标);
-        // tab 页无返回键, 故不用 AppTitleBar (它恒渲染返回箭头), 复刻其视觉容器
-        MyTabTitleBar(onHelp = { showAppHelp = true })
+    val eInk = LocalEInk.current
+    val topBarInset = if (eInk) DesignTokens.viewHeightMax else {
+        platformStatusBarHeight() + DesignTokens.viewHeightMax + 12.dp
+    }
+    LiquidGlassTopBarHost(
+        topBarInset = topBarInset,
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            // 顶栏 (对照 fragment_my_config.xml 的 TitleBar title=my + main_my.xml 的 help 图标);
+            // tab 页无返回键, 故不用 AppTitleBar (它恒渲染返回箭头), 复刻其视觉容器
+            MyTabTitleBar(onHelp = { showAppHelp = true })
+        },
+    ) {
         MyConfigScreen(
             webServiceChecked = webServiceAddress.isNotEmpty(),
             webServiceSummary = webServiceSummary,

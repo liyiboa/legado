@@ -58,11 +58,15 @@ import io.legado.app.ui.compose.component.AppScrollTabRow
 import io.legado.app.ui.compose.component.pagerPageFocus
 import io.legado.app.ui.compose.component.rememberPagerEdgeFlingBehavior
 import io.legado.app.ui.compose.component.rememberPagerHandoffNestedScrollConnection
+import io.legado.app.ui.compose.platform.platformStatusBarHeight
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassCapsule
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
 import io.legado.app.ui.compose.theme.LiquidGlassTopBarActions
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarHost
+import io.legado.app.ui.main.LocalMainBottomBarInset
+import io.legado.app.ui.main.LocalMainTopBarInset
 import io.legado.app.ui.root.OnRouteLifecycle
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LocalEInk
@@ -295,25 +299,33 @@ fun BookshelfScreen(
         target.gotoTop(layoutSpec.tier, eInk)
     }
 
-    Column(modifier.fillMaxSize()) {
-        BookshelfTopBar(
-            groups = groups,
-            currentGroupId = displayGroupId,
-            showGroupCount = showGroupCount,
-            groupBookCounts = groupBookCounts,
-            onGroupClick = { groupId ->
-                // tab 点击 → pager 滚动 → currentPage 变化 → selectGroup (见 LaunchedEffect)
-                val targetIndex = groups.indexOfFirst { it.groupId == groupId }
-                if (targetIndex >= 0) {
-                    scope.launch {
-                        if (eInk) pagerState.scrollToPage(targetIndex)
-                        else pagerState.animateScrollToPage(targetIndex)
+    val topBarInset = if (eInk) DesignTokens.viewHeightXl else {
+        platformStatusBarHeight() + DesignTokens.viewHeightXl + 12.dp
+    }
+    LiquidGlassTopBarHost(
+        topBarInset = topBarInset,
+        modifier = modifier,
+        topBar = {
+            BookshelfTopBar(
+                groups = groups,
+                currentGroupId = displayGroupId,
+                showGroupCount = showGroupCount,
+                groupBookCounts = groupBookCounts,
+                onGroupClick = { groupId ->
+                    // tab 点击 → pager 滚动 → currentPage 变化 → selectGroup (见 LaunchedEffect)
+                    val targetIndex = groups.indexOfFirst { it.groupId == groupId }
+                    if (targetIndex >= 0) {
+                        scope.launch {
+                            if (eInk) pagerState.scrollToPage(targetIndex)
+                            else pagerState.animateScrollToPage(targetIndex)
+                        }
                     }
-                }
-            },
-            onGroupLongClick = stableOnGroupLongClick,
-            actions = actions,
-        )
+                },
+                onGroupLongClick = stableOnGroupLongClick,
+                actions = actions,
+            )
+        },
+    ) {
         if (groups.isEmpty()) {
             // 对照 BookshelfFragment1.upGroup: 无可见分组时自愈, 启用"全部"分组
             LaunchedEffect(Unit) {

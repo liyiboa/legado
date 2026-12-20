@@ -2,6 +2,7 @@ package io.legado.app.ui.compose.theme
 
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -14,8 +15,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -29,9 +33,36 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import io.legado.app.ui.compose.platform.rememberWindowScreenOffset
 
 /**
- * 合成式玻璃采样底图:
+ * 把同窗口真实采集的 [LiquidGlassBackdrop] 适配为库的 [Backdrop]:
+ * 按屏幕坐标换算采集层与玻璃节点的偏移, lens/blur/vibrancy 直接采样真实页面内容。
+ */
+private class ScreenOffsetLayerBackdrop(
+    private val source: LiquidGlassBackdrop,
+    private val screenOffset: Offset,
+) : Backdrop {
+
+    override val isCoordinatesDependent: Boolean = true
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        val origin = source.originInScreen ?: return
+        if (source.isRecording || !source.hasContent || coordinates == null) return
+        val selfInScreen = coordinates.positionInWindow() + screenOffset
+        val delta = origin - selfInScreen
+        translate(delta.x, delta.y) {
+            drawLayer(source.layer)
+        }
+    }
+}
+
+/**
+ * 合成式玻璃采样底图 (无真实采集时的兜底, 例如弹窗/菜单/不支持跨窗口的背景):
  *
  * 不再把主窗口内容录制进共享 GraphicsLayer 再回采 (主窗口内容 ↔ 玻璃节点会形成 RenderNode
  * 循环, RenderThread prepareTreeImpl 递归栈溢出); 改为按主题表面色绘制细微明暗渐变作为库
@@ -59,6 +90,7 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     elevation: Dp,
     alpha: Float,
     dark: Boolean,
+    backdrop: LiquidGlassBackdrop?,
     refractionHeight: Dp?,
     refractionAmount: Dp?,
     blurRadius: Dp?,
@@ -67,13 +99,19 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
     buttonStyle: Boolean,
 ): Modifier {
     val base = color.copy(alpha = 1f)
+    val screenOffset by rememberWindowScreenOffset()
+    // 同窗口且由页面浮层 host 提供采集层时才走真实内容采样; 跨窗口/录制中自动退回合成底图
+    val useCapturedBackdrop = backdrop != null && screenOffset == backdrop.captureWindowOffset
+    val capturedBackdrop = remember(backdrop, screenOffset) {
+        backdrop?.let { ScreenOffsetLayerBackdrop(it, screenOffset) }
+    }
     // 背景底图透明度: 按钮对齐底栏的 40% 表面叠色 (更通透), 面板保持可读性
     val baseAlpha = if (buttonStyle) {
         (alpha * 0.72f).coerceIn(0.36f, 0.72f)
     } else {
         (alpha * 0.92f).coerceIn(0.42f, 0.92f)
     }
-    val backdrop = remember(base, dark, baseAlpha, buttonStyle) {
+    val themedBackdrop = remember(base, dark, baseAlpha, buttonStyle) {
         ThemedGlassBackdrop {
             // 按钮底图加大明暗差, 让 10/14 透镜在按钮边缘能看到和底栏一致的弯折/色散
             val top = when {
@@ -196,8 +234,13 @@ internal actual fun Modifier.liquidGlassSurfaceEffect(
         null
     }
 
+    val effectiveBackdrop: Backdrop = if (useCapturedBackdrop && capturedBackdrop != null) {
+        capturedBackdrop
+    } else {
+        themedBackdrop
+    }
     return this.drawBackdrop(
-        backdrop = backdrop,
+        backdrop = effectiveBackdrop,
         shape = { shape },
         effects = {
             if (useVibrancy) vibrancy()

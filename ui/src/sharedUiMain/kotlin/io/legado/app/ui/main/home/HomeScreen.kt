@@ -57,13 +57,16 @@ import io.legado.app.ui.compose.component.rememberPagerHandoffSettledState
 import io.legado.app.ui.compose.component.rememberPullToRefreshState
 import io.legado.app.ui.compose.component.rememberResponsiveColumns
 import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
+import io.legado.app.ui.compose.platform.platformStatusBarHeight
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassCapsule
 import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarHost
 import io.legado.app.ui.main.LocalMainBottomBarInset
+import io.legado.app.ui.main.LocalMainTopBarInset
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.launch
 import legado.ui.generated.resources.Res
@@ -227,11 +230,26 @@ fun HomeScreen(
     val stableInfiniteGridCardSlot: @Composable (String, HomeSection, SearchBook) -> Unit = remember {
         { tabTitle, section, book -> currentInfiniteGridCardSlot.value(tabTitle, section, book) }
     }
-    Column(Modifier.fillMaxSize()) {
-        val pagerState = rememberPagerState(
-            initialPage = state.currentPage.coerceAtLeast(0),
-            pageCount = { tabs.size },
-        )
+    val pagerState = rememberPagerState(
+        initialPage = state.currentPage.coerceAtLeast(0),
+        pageCount = { tabs.size },
+    )
+    // 内容全屏垫在顶栏下方: 顶栏高度 = 状态栏 + 玻璃条上下 6dp + 48dp 行高 (E-Ink 无玻璃 padding)
+    val topBarInset = if (eInk) DesignTokens.viewHeightXl else {
+        platformStatusBarHeight() + DesignTokens.viewHeightXl + 12.dp
+    }
+    LiquidGlassTopBarHost(
+        topBarInset = topBarInset,
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            HomeTopBar(actions, tabs, pagerState, eInk) { index ->
+                scope.launch {
+                    if (eInk) pagerState.scrollToPage(index)
+                    else pagerState.animateScrollToPage(index)
+                }
+            }
+        },
+    ) {
         val gestureRange = remember(pagerState) { PagerGestureRange() }
         val settledState = rememberPagerHandoffSettledState(pagerState, gestureRange)
         // eInk 关闭分组横翻时保持库默认连接/吸附（同轴尾量由默认连接消费），不把抬手速度
@@ -260,12 +278,6 @@ fun HomeScreen(
                 if (active) {
                     tabs.getOrNull(page)?.let { actions.onPageVisible(it.title) }
                 }
-            }
-        }
-        HomeTopBar(actions, tabs, pagerState, eInk) { index ->
-            scope.launch {
-                if (eInk) pagerState.scrollToPage(index)
-                else pagerState.animateScrollToPage(index)
             }
         }
         if (tabs.isNotEmpty()) {
@@ -421,6 +433,7 @@ private fun HomeTabPage(
         }
     }
     val bottomInset = LocalMainBottomBarInset.current
+    val topInset = LocalMainTopBarInset.current
     val pullState = rememberPullToRefreshState()
     val isRefreshing = sections.any { section ->
         state.sectionLoading[homeSectionKey(tabTitle, section.id)] == true
@@ -438,7 +451,10 @@ private fun HomeTabPage(
             columns = rememberResponsiveColumns(2),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = DesignTokens.spacingDefault + bottomInset),
+            contentPadding = PaddingValues(
+                top = topInset,
+                bottom = DesignTokens.spacingDefault + bottomInset,
+            ),
         ) {
             sections.forEach { section ->
                 if (section.style == HomeSection.STYLE_INFINITE_GRID) {

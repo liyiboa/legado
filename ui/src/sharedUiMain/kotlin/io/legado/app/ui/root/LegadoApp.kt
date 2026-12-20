@@ -98,6 +98,9 @@ import io.legado.app.ui.compose.platform.handleBackKey
 import io.legado.app.ui.compose.platform.performBack
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.LocalEInk
+import io.legado.app.ui.compose.theme.LocalLiquidGlassBackdrop
+import io.legado.app.ui.compose.theme.captureLiquidGlassBackdrop
+import io.legado.app.ui.compose.theme.rememberLiquidGlassBackdrop
 import io.legado.app.ui.config.BookshelfLayoutConfigDialog
 import io.legado.app.ui.config.BottomNavConfigDialog
 import io.legado.app.ui.config.CheckSourceConfigDialog
@@ -557,6 +560,8 @@ fun LegadoApp(
                 val transitionShape = remember(effectiveSpec.pageCornerRadiusPx) {
                     RoundedCornerShape(effectiveSpec.pageCornerRadiusPx)
                 }
+                // 本页背景 (纯色/壁纸) 的真实采集层: 供本页顶栏等玻璃按钮采样
+                val pageGlassBackdrop = rememberLiquidGlassBackdrop()
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -606,11 +611,21 @@ fun LegadoApp(
                         }
                         .background(if (hasBgImage) Color.Transparent else AppTheme.colors.background),
                 ) {
-                    // 壁纸层挂在本页底部 (随转场移动, 对齐原版页面背景随页面走的语义): 页面内容
+                    // 背景/壁纸层挂在本页底部 (随转场移动, 对齐原版页面背景随页面走的语义): 页面内容
                     // 透明区域透出本层; 无壁纸时恒主题纯色。文件不存在/解码失败仅空白无崩溃
-                    if (wallpaper != null) {
-                        WallpaperLayer(wallpaper)
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .captureLiquidGlassBackdrop(
+                                pageGlassBackdrop,
+                                backgroundColor = if (hasBgImage) Color.Transparent else AppTheme.colors.background,
+                            ),
+                    ) {
+                        if (wallpaper != null) {
+                            WallpaperLayer(wallpaper)
+                        }
                     }
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides pageGlassBackdrop) {
                     saveableStateHolder.SaveableStateProvider(entry.id.value) {
                         // 本页的生命周期载体: 页面级副作用挂它, 不挂组合存亡
                         // (组合会因被压栈/Lazy 回收/转场期间移出渲染列表而生死, 页面不会)。
@@ -633,6 +648,7 @@ fun LegadoApp(
                                 RouteContent(entry, navigator, screenModelStore)
                             }
                         }
+                    }
                     }
                     // 压暗蒙版 (前进时旧页压暗, 返回时目标页随进度恢复): 独立图层只改 alpha,
                     // 不让页面内容随动画逐帧重绘; 无 pointerInput 不参与命中测试。

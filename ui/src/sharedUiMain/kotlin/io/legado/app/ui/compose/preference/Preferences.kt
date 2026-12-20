@@ -64,6 +64,7 @@ import io.legado.app.ui.compose.platform.rememberColor
 import io.legado.app.ui.compose.platform.rememberNavigationBarPaddingValues
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.main.LocalMainBottomBarInset
+import io.legado.app.ui.main.LocalMainTopBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.utils.ColorUtils
 import legado.ui.generated.resources.Res
@@ -125,10 +126,14 @@ fun PreferenceScreen(
 ) {
     val navPadding = rememberNavigationBarPaddingValues()
     val mainBottomInset = LocalMainBottomBarInset.current
+    val mainTopInset = LocalMainTopBarInset.current
     val resolvedPadding = contentPadding ?: if (mainBottomInset.value > 0f) {
-        PaddingValues(bottom = navPadding.calculateBottomPadding() + mainBottomInset)
+        PaddingValues(
+            top = mainTopInset,
+            bottom = navPadding.calculateBottomPadding() + mainBottomInset,
+        )
     } else {
-        navPadding
+        PaddingValues(top = mainTopInset, bottom = navPadding.calculateBottomPadding())
     }
     if (columns == null) {
         LazyColumn(

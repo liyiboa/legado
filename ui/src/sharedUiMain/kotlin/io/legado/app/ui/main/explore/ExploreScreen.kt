@@ -66,12 +66,15 @@ import io.legado.app.ui.compose.component.estimateGridHeight
 import io.legado.app.ui.compose.component.listItemFocus
 import io.legado.app.ui.compose.component.toGridPackSpec
 import io.legado.app.ui.compose.platform.rememberNavigationBarPaddingValues
+import io.legado.app.ui.compose.platform.platformStatusBarHeight
 import io.legado.app.ui.compose.platform.platformStatusBarPadding
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.main.LocalMainBottomBarInset
+import io.legado.app.ui.main.LocalMainTopBarInset
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassIconButton
 import io.legado.app.ui.compose.theme.LiquidGlassTopBar
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarHost
 import io.legado.app.ui.compose.theme.LocalEInk
 import kotlinx.coroutines.delay
 import legado.ui.generated.resources.Res
@@ -251,15 +254,24 @@ fun ExploreScreen(
     }
     // 悬浮底栏压在列表上方: 列表底部再让出胶囊高度 + 底部留白, 末项可滚出底栏
     val mainBottomInset = LocalMainBottomBarInset.current
-    Column(Modifier.fillMaxSize()) {
-        ExploreTitleBar(
-            searchKey = state.searchKey,
-            onSearch = actions::onSearch,
-            groups = state.groups,
-            onGroup = { actions.onGroup(it) },
-            onBack = onBack,
-        )
+    val topBarInset = if (eInk) DesignTokens.viewHeightMax else {
+        platformStatusBarHeight() + DesignTokens.viewHeightMax + 12.dp
+    }
+    LiquidGlassTopBarHost(
+        topBarInset = topBarInset,
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            ExploreTitleBar(
+                searchKey = state.searchKey,
+                onSearch = actions::onSearch,
+                groups = state.groups,
+                onGroup = { actions.onGroup(it) },
+                onBack = onBack,
+            )
+        },
+    ) {
         Box(Modifier.fillMaxSize()) {
+            val topInset = LocalMainTopBarInset.current
             val sources = state.sources
             val pinned = state.pinned
             if (sources.isEmpty() && state.searchKey.isEmpty()) {
@@ -274,6 +286,7 @@ fun ExploreScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = DesignTokens.spacingMd,
+                    top = topInset,
                     end = DesignTokens.spacingMd,
                     bottom = navBarBottom + mainBottomInset
                 ),

@@ -18,13 +18,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.config.AppConfigProviders
 import io.legado.app.help.config.resolveImagePath
 import io.legado.app.ui.compose.platform.AppBackHandler
+import io.legado.app.ui.compose.platform.platformStatusBarHeight
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
 import io.legado.app.ui.compose.theme.LiquidGlassIconButton
+import io.legado.app.ui.compose.theme.LiquidGlassTopBarHost
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.root.LocalPlatformCapabilities
 import legado.ui.generated.resources.Res
@@ -140,22 +144,30 @@ internal fun BookshelfScreen2(
         currentScrollState.gotoTop(layoutSpec.tier, eInk)
     }
 
-    Column(modifier.fillMaxSize()) {
-        BookshelfTopBarContainer(actions) {
-            // 无系统返回通道的端 (iOS) 的返回手势只作用于页面栈 (主界面是栈底, 退不出分组),
-            // 分组内必须给出可见退出口;
-            // 有返回通道的端 (Android/鸿蒙系统返回键, 桌面 ESC) 保持原版顶栏形态
-            if (!capabilities.supportsSystemBack && groupId != BookGroup.IdRoot) {
-                LiquidGlassIconButton(onClick = { groupId = BookGroup.IdRoot }) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_arrow_back),
-                        contentDescription = stringResource(Res.string.back),
-                        tint = AppTheme.colors.primaryText,
-                    )
+    val topBarInset = if (eInk) DesignTokens.viewHeightXl else {
+        platformStatusBarHeight() + DesignTokens.viewHeightXl + 12.dp
+    }
+    LiquidGlassTopBarHost(
+        topBarInset = topBarInset,
+        modifier = modifier,
+        topBar = {
+            BookshelfTopBarContainer(actions) {
+                // 无系统返回通道的端 (iOS) 的返回手势只作用于页面栈 (主界面是栈底, 退不出分组),
+                // 分组内必须给出可见退出口;
+                // 有返回通道的端 (Android/鸿蒙系统返回键, 桌面 ESC) 保持原版顶栏形态
+                if (!capabilities.supportsSystemBack && groupId != BookGroup.IdRoot) {
+                    LiquidGlassIconButton(onClick = { groupId = BookGroup.IdRoot }) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_arrow_back),
+                            contentDescription = stringResource(Res.string.back),
+                            tint = AppTheme.colors.primaryText,
+                        )
+                    }
                 }
+                BookshelfTitleText(title)
             }
-            BookshelfTitleText(title)
-        }
+        },
+    ) {
         ShelfBooksContent(
             items = items,
             spec = layoutSpec,

@@ -134,6 +134,9 @@ val LocalMainBottomBarInset = compositionLocalOf { 0.dp }
 /** 悬浮底栏是否带独立搜索按钮 (书架顶栏据此隐藏顶部搜索图标, 避免重复入口)。 */
 val LocalMainBottomBarHasSearch = compositionLocalOf { false }
 
+/** 主 tab 顶栏浮层占用的内容顶部避让高度 (内容全屏垫在顶栏下方时由列表 contentPadding 消费)。 */
+val LocalMainTopBarInset = compositionLocalOf { 0.dp }
+
 /** 悬浮底栏几何: 胶囊高度与离系统导航条的底部留白。 */
 @Stable
 internal data class FloatingBottomBarMetrics(
