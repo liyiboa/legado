@@ -1,6 +1,5 @@
 package io.legado.app.ui.compose.platform
 
-import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,15 +19,9 @@ actual fun PlatformDialogDim() {
         view.findDialogWindow()?.let { window ->
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.setDimAmount(0.6f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // iOS 26 液态玻璃质感: 对话框窗口后在 Android 12+ 做真实背景虚化,
-                // 半透明玻璃面板叠在虚化后的页面内容上。
-                runCatching {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    val radius = (30f * view.resources.displayMetrics.density).toInt()
-                    window.setBackgroundBlurRadius(radius)
-                }
-            }
+            // 注意: 不要再开 FLAG_BLUR_BEHIND/setBackgroundBlurRadius。
+            // MIUI 的 MiBackgroundBlurBlend 在 RenderThread 处理窗口背景模糊时会 SIGSEGV
+            // (fault in MiBackgroundBlurBlend::postUpdateInfo), 弹窗/搜索结果空对话框均会崩溃。
         }
         onDispose {}
     }

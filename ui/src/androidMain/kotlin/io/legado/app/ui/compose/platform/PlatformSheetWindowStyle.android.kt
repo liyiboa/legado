@@ -1,7 +1,6 @@
 package io.legado.app.ui.compose.platform
 
 import android.graphics.Color
-import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,14 +20,7 @@ actual fun PlatformSheetWindowStyle() {
             window.navigationBarColor = Color.TRANSPARENT
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.setDimAmount(0f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // 底部弹层同样启用窗口后背景虚化 (Android 12+), 垫在半透明液态玻璃面板之后
-                runCatching {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    val radius = (30f * view.resources.displayMetrics.density).toInt()
-                    window.setBackgroundBlurRadius(radius)
-                }
-            }
+            // 不再启用 FLAG_BLUR_BEHIND/setBackgroundBlurRadius: MIUI 窗口背景模糊会 native 崩溃
         }
         onDispose {}
     }
