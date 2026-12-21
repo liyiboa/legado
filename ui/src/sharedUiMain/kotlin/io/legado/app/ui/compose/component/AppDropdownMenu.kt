@@ -54,6 +54,7 @@ import io.legado.app.ui.compose.platform.BackLayerHandler
 import io.legado.app.ui.compose.platform.LocalOverlayTopInset
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LiquidGlassSurface
 import kotlin.math.max
 import kotlin.math.min
@@ -161,6 +162,7 @@ private fun MenuContainer(
             }
         }
     ) { if (it) 1f else 0f }
+    val menuCfg = GlassConfigStore.config.menu
     LiquidGlassSurface(
         modifier = modifier
             .onKeyEvent(onKeyEvent)
@@ -170,10 +172,10 @@ private fun MenuContainer(
                 this.alpha = alpha
                 transformOrigin = transformOriginState.value
             },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(menuCfg.cornerRadiusDp.dp),
         color = AppTheme.colors.bottomBackground,
-        elevation = 12.dp,
-        alpha = 0.55f,
+        elevation = menuCfg.elevationDp.dp,
+        alpha = menuCfg.alpha,
         contentColor = AppTheme.colors.menuText,
         // 菜单在独立 Popup 窗口: 禁用跨窗口 RenderNode 采样, 保留透明合成底图 + 自研边缘折射
         useLocalBackdrop = false,

@@ -15,20 +15,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 
-/** 所有玻璃按钮/控件统一的按压放大比例与弹簧参数 (底栏同款 Q 弹)。 */
-internal const val LiquidGlassPressScale = 1.10f
-internal const val LiquidGlassPressDamping = 0.42f
-internal const val LiquidGlassPressStiffness = 650f
-
 /**
  * 底栏同款 Q 弹按压: 按下放大, 长按保持放大, 松手低阻尼弹簧回弹。
+ * 默认值读取 [GlassConfigStore.config] 的 global 分组。
  */
 @Composable
 fun Modifier.pressBounce(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = LiquidGlassPressScale,
-    dampingRatio: Float = LiquidGlassPressDamping,
-    stiffness: Float = LiquidGlassPressStiffness,
+    pressedScale: Float = GlassConfigStore.config.global.pressScale,
+    dampingRatio: Float = GlassConfigStore.config.global.pressDamping,
+    stiffness: Float = GlassConfigStore.config.global.pressStiffness,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -52,9 +48,9 @@ fun Modifier.pressBounce(
  */
 @Composable
 fun Modifier.pressBounceOnTouch(
-    pressedScale: Float = LiquidGlassPressScale,
-    dampingRatio: Float = LiquidGlassPressDamping,
-    stiffness: Float = LiquidGlassPressStiffness,
+    pressedScale: Float = GlassConfigStore.config.global.pressScale,
+    dampingRatio: Float = GlassConfigStore.config.global.pressDamping,
+    stiffness: Float = GlassConfigStore.config.global.pressStiffness,
 ): Modifier {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(

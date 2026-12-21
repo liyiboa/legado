@@ -338,6 +338,10 @@ sealed interface AppRoute {
     data object ThemeConfig : AppRoute
 
     @Serializable
+    @SerialName("liquid_glass_config")
+    data object LiquidGlassConfig : AppRoute
+
+    @Serializable
     @SerialName("cover_config")
     data object CoverConfig : AppRoute
 

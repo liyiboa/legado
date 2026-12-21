@@ -79,6 +79,7 @@ import io.legado.app.ui.compose.platform.bottomSheetBottomInsets
 import io.legado.app.ui.compose.platform.rememberVisibleStatusBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LiquidGlassSurface
 import io.legado.app.ui.compose.theme.ProvideWindowTextMenu
 import io.legado.app.ui.compose.theme.WithTextMenuWindowArea
@@ -342,12 +343,13 @@ fun AppDialogSurface(
     color: Color = AppTheme.colors.fillet,
     content: @Composable () -> Unit,
 ) {
+    val panelCfg = GlassConfigStore.config.panel
     LiquidGlassSurface(
         modifier = modifier,
         shape = shape,
         color = color,
-        elevation = 14.dp,
-        alpha = 0.68f,
+        elevation = panelCfg.dialogElevationDp.dp,
+        alpha = panelCfg.dialogAlpha,
         // Dialog 是独立窗口: 不能采样主窗口 RenderNode, 否则跨窗口绘制可能触发 native 崩溃;
         // Android 12+ 窗口背景已有系统 blur, 这里用程序化玻璃兜底
         useLocalBackdrop = false,
@@ -468,12 +470,13 @@ fun AppSheetSurface(
         topStart = 28.dp * (1f - expand),
         topEnd = 28.dp * (1f - expand),
     )
+    val panelCfg = GlassConfigStore.config.panel
     LiquidGlassSurface(
         modifier = modifier,
         shape = sheetShape,
         color = AppTheme.colors.bottomBackground,
-        elevation = 16.dp,
-        alpha = 0.70f,
+        elevation = panelCfg.sheetElevationDp.dp,
+        alpha = panelCfg.sheetAlpha,
         // 底部弹层同样是独立窗口, 禁用跨窗口 RenderNode 采样
         useLocalBackdrop = false,
     ) {

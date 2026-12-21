@@ -28,6 +28,7 @@ internal expect fun createLiquidGlassEffect(
     refractionAmountPx: Float,
     depthEffect: Boolean,
     chromaticAberration: Float,
+    blurSigmaScale: Float,
 ): RenderEffect?
 
 /** 悬浮胶囊背景效果 (YunX 同款: 饱和 1.5 + 4dp 模糊 + 24dp 胶囊折射)。 */
@@ -40,6 +41,9 @@ internal fun createGlassBarEffect(
     saturation: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
+    depthEffect: Boolean = false,
+    chromaticAberration: Float = 0f,
+    blurSigmaScale: Float = 0.45f,
 ): RenderEffect? = createLiquidGlassEffect(
     widthPx = widthPx,
     heightPx = heightPx,
@@ -49,8 +53,9 @@ internal fun createGlassBarEffect(
     saturation = saturation,
     refractionHeightPx = refractionHeightPx,
     refractionAmountPx = refractionAmountPx,
-    depthEffect = false,
-    chromaticAberration = 0f,
+    depthEffect = depthEffect,
+    chromaticAberration = chromaticAberration,
+    blurSigmaScale = blurSigmaScale,
 )
 
 /** 选中透镜折射效果 (按压时出现, 含景深项与 0.5 色散)。 */
@@ -61,19 +66,27 @@ internal fun createGlassLensEffect(
     cornerRadiusPx: Float,
     refractionHeightPx: Float,
     refractionAmountPx: Float,
+    blurRadiusPx: Float = 0f,
+    saturation: Float = 1f,
+    depthEffect: Boolean = true,
+    chromaticAberration: Float = 0.5f,
+    blurSigmaScale: Float = 0.45f,
 ): RenderEffect? {
-    if (refractionHeightPx <= 0f || refractionAmountPx <= 0f) return null
+    if (refractionHeightPx <= 0f && refractionAmountPx <= 0f &&
+        blurRadiusPx <= 0f && saturation == 1f
+    ) return null
     return createLiquidGlassEffect(
         widthPx = widthPx,
         heightPx = heightPx,
         paddingPx = paddingPx,
         cornerRadiiPx = floatArrayOf(cornerRadiusPx, cornerRadiusPx, cornerRadiusPx, cornerRadiusPx),
-        blurRadiusPx = 0f,
-        saturation = 1f,
+        blurRadiusPx = blurRadiusPx,
+        saturation = saturation,
         refractionHeightPx = refractionHeightPx,
         refractionAmountPx = refractionAmountPx,
-        depthEffect = true,
-        chromaticAberration = 0.5f,
+        depthEffect = depthEffect,
+        chromaticAberration = chromaticAberration,
+        blurSigmaScale = blurSigmaScale,
     )
 }
 

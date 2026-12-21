@@ -5,6 +5,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import io.legado.app.ui.compose.theme.GlassConfigStore
 
 // Android AGSL 实际实现 (API 33+): 通用液态玻璃折射/色散 + 原生 BlurEffect 链。
 
@@ -16,7 +17,8 @@ private fun obtainShader(key: String, source: String): RuntimeShader =
     }
 
 internal actual fun isGlassLiquidSupported(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !GlassConfigStore.config.global.forceProceduralFallback
 
 internal actual fun createLiquidGlassEffect(
     widthPx: Float,
@@ -29,8 +31,11 @@ internal actual fun createLiquidGlassEffect(
     refractionAmountPx: Float,
     depthEffect: Boolean,
     chromaticAberration: Float,
+    blurSigmaScale: Float,
 ): RenderEffect? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || GlassConfigStore.config.global.forceProceduralFallback) {
+        return null
+    }
     return createGlassEffectApi33(
         widthPx = widthPx,
         heightPx = heightPx,
@@ -42,6 +47,7 @@ internal actual fun createLiquidGlassEffect(
         refractionAmountPx = refractionAmountPx,
         depthEffect = depthEffect,
         chromaticAberration = chromaticAberration,
+        blurSigmaScale = blurSigmaScale,
     )
 }
 
@@ -67,6 +73,7 @@ private fun createGlassEffectApi33(
     refractionAmountPx: Float,
     depthEffect: Boolean,
     chromaticAberration: Float,
+    blurSigmaScale: Float,
 ): RenderEffect? {
     var effect: android.graphics.RenderEffect? = null
 
@@ -81,7 +88,7 @@ private fun createGlassEffectApi33(
     }
 
     if (blurRadiusPx > 0f) {
-        val sigma = blurRadiusPx * 0.45f
+        val sigma = blurRadiusPx * blurSigmaScale
         val blurEffect = android.graphics.RenderEffect.createBlurEffect(
             sigma,
             sigma,

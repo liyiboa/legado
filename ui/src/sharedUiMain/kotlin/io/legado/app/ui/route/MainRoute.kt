@@ -1432,6 +1432,7 @@ private fun MyTabContent(navigator: AppNavigator) {
             onWebServiceChange = { caps.setWebService(it) },
             onWebServiceLongClick = { showWebServiceMenu = true },
             onThemeSetting = { navigator.push(AppRoute.ThemeConfig) },
+            onLiquidGlassSetting = { navigator.push(AppRoute.LiquidGlassConfig) },
             onWebDavSetting = { navigator.push(AppRoute.BackupConfig) },
             onOtherSetting = { navigator.push(AppRoute.OtherConfig) },
             onBookSourceManage = { navigator.push(AppRoute.BookSourceManage) },

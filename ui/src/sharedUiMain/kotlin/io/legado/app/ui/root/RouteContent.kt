@@ -17,6 +17,7 @@ import io.legado.app.ui.route.CoverConfigRoute
 import io.legado.app.ui.route.DictRuleRoute
 import io.legado.app.ui.route.ExploreShowRoute
 import io.legado.app.ui.route.ImportBookRoute
+import io.legado.app.ui.route.LiquidGlassConfigRoute
 import io.legado.app.ui.route.MainRoute
 import io.legado.app.ui.route.MangaExtensionRoute
 import io.legado.app.ui.route.MangaReaderRoute
@@ -213,6 +214,11 @@ fun RouteContent(
 
         is AppRoute.ThemeConfig -> {
             ThemeConfigRoute(entry, navigator, screenModelStore)
+            true
+        }
+
+        is AppRoute.LiquidGlassConfig -> {
+            LiquidGlassConfigRoute(entry, navigator, screenModelStore)
             true
         }
 

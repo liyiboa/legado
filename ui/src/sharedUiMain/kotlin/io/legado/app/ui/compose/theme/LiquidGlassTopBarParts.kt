@@ -35,10 +35,11 @@ fun LiquidGlassIconButton(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val cfg = GlassConfigStore.config.button
     if (LocalEInk.current) {
         Box(
             modifier = modifier
-                .size(44.dp)
+                .size(cfg.iconButtonSizeDp.dp)
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
             content = content,
@@ -47,7 +48,7 @@ fun LiquidGlassIconButton(
     }
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(cfg.iconButtonSizeDp.dp)
             .liquidGlassButton(shape = CircleShape)
             .clickable(
                 interactionSource = interaction,
@@ -72,6 +73,7 @@ fun LiquidGlassCapsule(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val cfg = GlassConfigStore.config.button
     if (LocalEInk.current) {
         val clickModifier = if (onLongClick != null) {
             Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -80,7 +82,7 @@ fun LiquidGlassCapsule(
         }
         Box(
             modifier = modifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = cfg.capsuleMinHeightDp.dp)
                 .then(clickModifier)
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
@@ -105,10 +107,10 @@ fun LiquidGlassCapsule(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = cfg.capsuleMinHeightDp.dp)
             .liquidGlassButton(shape = RoundedCornerShape(percent = 50))
             .then(clickModifier)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = cfg.capsuleHorizontalPaddingDp.dp),
         contentAlignment = Alignment.Center,
         content = content,
     )

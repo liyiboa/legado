@@ -40,6 +40,9 @@ import kotlin.math.ceil
  * - 有真实采集层 [LiquidGlassBackdrop] 时直接采样真实页面内容;
  * - 无真实背景 (弹窗/菜单/未采集区域) 时用主题表面色渐变合成底图, 同样经过着色器折射;
  * - 表面叠色 + 1dp 渐变白边与底栏胶囊同款, 深浅色自适应。
+ *
+ * 所有默认值、染色、阴影、白边与着色器参数均读取 [GlassConfigStore.config] 对应分组
+ * ([ButtonGlassParams] / [PanelGlassParams])。
  */
 @Composable
 internal fun Modifier.liquidGlassSurfaceEffect(
@@ -57,36 +60,90 @@ internal fun Modifier.liquidGlassSurfaceEffect(
     depthEffect: Boolean = false,
     buttonStyle: Boolean = false,
 ): Modifier {
+    val cfg = GlassConfigStore.config
+    val globalCfg = cfg.global
+    val buttonCfg = cfg.button
+    val panelCfg = cfg.panel
     val screenOffset by rememberWindowScreenOffset()
     val supported = isGlassLiquidSupported()
     val effectLayer = rememberGraphicsLayer()
     var selfTopLeftWindow by remember { mutableStateOf<Offset?>(null) }
 
     val base = color.copy(alpha = 1f)
-    // 默认与悬浮底栏胶囊一致: 4dp 模糊 + 24dp/24dp 透镜
-    val blurDp = blurRadius ?: 4.dp
-    val lensHeightDp = refractionHeight ?: 24.dp
-    val lensAmountDp = refractionAmount ?: 24.dp
-    val saturation = if (useVibrancy) 1.5f else 1f
-    val surfaceTint = if (buttonStyle) 0.40f else (alpha * 0.35f).coerceIn(0f, 0.34f)
-    val baseAlpha = if (buttonStyle) {
-        (alpha * 0.72f).coerceIn(0.36f, 0.72f)
+    // 默认与悬浮底栏胶囊一致: 4dp 模糊 + 24dp/24dp 透镜 (按分组读取可配置默认值)
+    val blurDp = blurRadius ?: if (buttonStyle) {
+        buttonCfg.blurRadiusDp.dp
     } else {
-        (alpha * 0.92f).coerceIn(0.42f, 0.92f)
+        panelCfg.blurRadiusDp.dp
+    }
+    val lensHeightDp = refractionHeight ?: if (buttonStyle) {
+        buttonCfg.refractionHeightDp.dp
+    } else {
+        panelCfg.refractionHeightDp.dp
+    }
+    val lensAmountDp = refractionAmount ?: if (buttonStyle) {
+        buttonCfg.refractionAmountDp.dp
+    } else {
+        panelCfg.refractionAmountDp.dp
+    }
+    val saturation = when {
+        buttonStyle -> buttonCfg.saturation
+        useVibrancy -> panelCfg.saturation
+        else -> 1f
+    }
+    val surfaceTint = if (buttonStyle) {
+        buttonCfg.surfaceTintAlpha
+    } else {
+        (alpha * panelCfg.surfaceTintScale).coerceIn(0f, panelCfg.surfaceTintMax)
+    }
+    val baseAlpha = if (buttonStyle) {
+        (alpha * buttonCfg.baseAlphaScale).coerceIn(buttonCfg.baseAlphaMin, buttonCfg.baseAlphaMax)
+    } else {
+        (alpha * panelCfg.baseAlphaScale).coerceIn(panelCfg.baseAlphaMin, panelCfg.baseAlphaMax)
     }
     val topColor = when {
-        dark && buttonStyle -> lerp(base, Color.White, 0.18f)
-        dark -> lerp(base, Color.White, 0.10f)
-        buttonStyle -> lerp(base, Color.White, 0.42f)
-        else -> lerp(base, Color.White, 0.30f)
+        dark && buttonStyle -> lerp(base, Color.White, buttonCfg.topMixDark)
+        dark -> lerp(base, Color.White, panelCfg.topMixDark)
+        buttonStyle -> lerp(base, Color.White, buttonCfg.topMixLight)
+        else -> lerp(base, Color.White, panelCfg.topMixLight)
     }
-    val midColor = if (dark) lerp(base, Color.Black, 0.05f) else base
+    val midColor = when {
+        dark && buttonStyle -> lerp(base, Color.Black, buttonCfg.midMixDark)
+        dark -> lerp(base, Color.Black, panelCfg.midMixDark)
+        buttonStyle -> lerp(base, Color.Black, buttonCfg.midMixLight)
+        else -> lerp(base, Color.Black, panelCfg.midMixLight)
+    }
     val bottomColor = when {
-        dark && buttonStyle -> lerp(base, Color.Black, 0.30f)
-        dark -> lerp(base, Color.Black, 0.22f)
-        buttonStyle -> lerp(base, Color.Black, 0.12f)
-        else -> lerp(base, Color.Black, 0.08f)
+        dark && buttonStyle -> lerp(base, Color.Black, buttonCfg.bottomMixDark)
+        dark -> lerp(base, Color.Black, panelCfg.bottomMixDark)
+        buttonStyle -> lerp(base, Color.Black, buttonCfg.bottomMixLight)
+        else -> lerp(base, Color.Black, panelCfg.bottomMixLight)
     }
+    val shadowAmbientAlpha = when {
+        dark && buttonStyle -> buttonCfg.shadowAmbientAlphaDark
+        dark -> panelCfg.shadowAmbientAlphaDark
+        buttonStyle -> buttonCfg.shadowAmbientAlphaLight
+        else -> panelCfg.shadowAmbientAlphaLight
+    }
+    val shadowSpotAlpha = when {
+        dark && buttonStyle -> buttonCfg.shadowSpotAlphaDark
+        dark -> panelCfg.shadowSpotAlphaDark
+        buttonStyle -> buttonCfg.shadowSpotAlphaLight
+        else -> panelCfg.shadowSpotAlphaLight
+    }
+    val rimTopAlpha = when {
+        dark && buttonStyle -> buttonCfg.rimTopAlphaDark
+        dark -> panelCfg.rimTopAlphaDark
+        buttonStyle -> buttonCfg.rimTopAlphaLight
+        else -> panelCfg.rimTopAlphaLight
+    }
+    val rimBottomAlpha = when {
+        dark && buttonStyle -> buttonCfg.rimBottomAlphaDark
+        dark -> panelCfg.rimBottomAlphaDark
+        buttonStyle -> buttonCfg.rimBottomAlphaLight
+        else -> panelCfg.rimBottomAlphaLight
+    }
+    val rimWidthDp = if (buttonStyle) buttonCfg.rimWidthDp else panelCfg.rimWidthDp
 
     return this
         .onGloballyPositioned { selfTopLeftWindow = it.positionInWindow() }
@@ -94,8 +151,8 @@ internal fun Modifier.liquidGlassSurfaceEffect(
             elevation = elevation,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.16f),
-            spotColor = Color.Black.copy(alpha = if (dark) 0.36f else 0.22f),
+            ambientColor = Color.Black.copy(alpha = shadowAmbientAlpha),
+            spotColor = Color.Black.copy(alpha = shadowSpotAlpha),
         )
         .clip(shape)
         .drawBehind {
@@ -146,6 +203,7 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                     refractionAmountPx = lensAmountPx,
                     depthEffect = depthEffect,
                     chromaticAberration = chromaticAberration,
+                    blurSigmaScale = globalCfg.blurSigmaScale,
                 )
                 if (effect != null) {
                     effectLayer.renderEffect = effect
@@ -186,13 +244,13 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                 path = path,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (dark) 0.22f else 0.45f),
-                        Color.White.copy(alpha = if (dark) 0.03f else 0.10f),
+                        Color.White.copy(alpha = rimTopAlpha),
+                        Color.White.copy(alpha = rimBottomAlpha),
                     ),
                     startY = 0f,
                     endY = elementSize.height,
                 ),
-                style = Stroke(width = 1.dp.toPx()),
+                style = Stroke(width = rimWidthDp.dp.toPx()),
             )
         }
 }

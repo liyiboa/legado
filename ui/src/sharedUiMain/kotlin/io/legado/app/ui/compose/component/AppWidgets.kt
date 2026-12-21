@@ -60,8 +60,10 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.ui.compose.platform.rememberColor
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.liquidGlass
+import io.legado.app.ui.compose.theme.parseGlassColor
 import io.legado.app.ui.compose.theme.pressBounceOnTouch
 
 /**
@@ -221,6 +223,7 @@ fun AppSwitch(
 ) {
     val colors = AppTheme.colors
     val isDark = colors.isDark
+    val cfg = GlassConfigStore.config.switch
     // ate_switch_track_normal light #43000000 / dark #4DFFFFFF；disabled light #1F000000 / dark #1AFFFFFF
     val trackNormal = if (isDark) Color(0x4DFFFFFF) else Color(0x43000000)
     val trackDisabled = if (isDark) Color(0x1AFFFFFF) else Color(0x1F000000)
@@ -228,39 +231,41 @@ fun AppSwitch(
     val thumbNormal = if (isDark) Color(0xFFBDBDBD) else Color(0xFFFAFAFA)
     val thumbDisabled = if (isDark) Color(0xFF424242) else Color(0xFFBDBDBD)
 
+    val checkedTrack = parseGlassColor(cfg.checkedTrackColorHex, colors.accent)
+    val uncheckedTrack = parseGlassColor(cfg.uncheckedTrackColorHex, colors.bottomBackground)
     val trackColor = when {
         !enabled -> trackDisabled
-        checked -> colors.accent.copy(alpha = 0.5f) // compatSwitch track alpha 0.5
+        checked -> checkedTrack.copy(alpha = cfg.trackFallbackCheckedAlpha)
         else -> trackNormal
     }
     val thumbColor = when {
         !enabled -> thumbDisabled
-        checked -> colors.accent
+        checked -> checkedTrack
         else -> thumbNormal
     }
 
     val eInk = LocalEInk.current
-    val boxWidth = 48.dp
-    val thumbSize = 26.dp
-    val trackWidth = 42.dp
-    val trackHeight = 26.dp
-    val travel = boxWidth - thumbSize
+    val boxWidth = cfg.boxWidthDp.dp
+    val thumbSize = cfg.thumbSizeDp.dp
+    val trackWidth = cfg.trackWidthDp.dp
+    val trackHeight = cfg.trackHeightDp.dp
+    val travel = (boxWidth - thumbSize).coerceAtLeast(0.dp)
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) travel else 0.dp,
         // 开关滑块: 液态玻璃透镜在轨道上滑动, 欠阻尼弹簧带轻微过冲回弹 (Q 弹)
         animationSpec = if (eInk) snap() else spring(
-            dampingRatio = 0.58f,
-            stiffness = 480f,
+            dampingRatio = cfg.thumbSpringDamping,
+            stiffness = cfg.thumbSpringStiffness,
             visibilityThreshold = 0.5.dp,
         ),
         label = "thumbOffset",
     )
-    val trackGlassColor = if (checked) colors.accent else colors.bottomBackground
-    val thumbGlassColor = if (enabled) Color.White else thumbDisabled
+    val trackGlassColor = if (checked) checkedTrack else uncheckedTrack
+    val thumbGlassColor = if (enabled) parseGlassColor(cfg.thumbColorHex, Color.White) else thumbDisabled
     val bounceModifier = if (enabled) Modifier.pressBounceOnTouch() else Modifier
-    val enabledAlpha = if (enabled) 1f else 0.45f
+    val enabledAlpha = if (enabled) 1f else cfg.enabledAlpha
 
-    // 视觉盒固定 48×26(作为居中内容), 命中区扩到 ≥48dp 不撑高行
+    // 视觉盒固定为配置尺寸(作为居中内容), 命中区扩到 ≥48dp 不撑高行
     val visual: @Composable () -> Unit = {
         Box(
             Modifier.size(width = boxWidth, height = thumbSize),
@@ -280,21 +285,21 @@ fun AppSwitch(
                             Modifier.liquidGlass(
                                 shape = RoundedCornerShape(percent = 50),
                                 color = trackGlassColor,
-                                elevation = 2.dp,
-                                alpha = 0.70f,
+                                elevation = cfg.trackElevationDp.dp,
+                                alpha = cfg.trackAlpha,
                                 isDarkGlass = isDark,
-                                refractionHeight = 24.dp,
-                                refractionAmount = 24.dp,
-                                blurRadius = 4.dp,
+                                refractionHeight = cfg.trackRefractionHeightDp.dp,
+                                refractionAmount = cfg.trackRefractionAmountDp.dp,
+                                blurRadius = cfg.trackBlurRadiusDp.dp,
                                 useVibrancy = true,
-                                chromaticAberration = 0f,
-                                depthEffect = false,
+                                chromaticAberration = cfg.trackChromaticAberration,
+                                depthEffect = cfg.trackDepthEffect,
                                 buttonStyle = true,
                             )
                         }
                     ),
             )
-            // 滑块: 玻璃透镜圆钮 (10dp/14dp 景深+色散, 随开关滑动)
+            // 滑块: 玻璃透镜圆钮 (随开关滑动)
             Box(
                 Modifier
                     .offset { IntOffset(thumbOffset.roundToPx(), 0) }
@@ -308,17 +313,17 @@ fun AppSwitch(
                             Modifier.liquidGlass(
                                 shape = CircleShape,
                                 color = thumbGlassColor,
-                                elevation = 4.dp,
-                                alpha = 0.50f,
+                                elevation = cfg.thumbElevationDp.dp,
+                                alpha = cfg.thumbAlpha,
                                 isDarkGlass = isDark,
                                 // 滑块透镜叠在轨道上方: 走合成底图保持通透, 能透出下方轨道颜色
                                 useLocalBackdrop = false,
-                                refractionHeight = 10.dp,
-                                refractionAmount = 14.dp,
-                                blurRadius = 2.dp,
+                                refractionHeight = cfg.thumbRefractionHeightDp.dp,
+                                refractionAmount = cfg.thumbRefractionAmountDp.dp,
+                                blurRadius = cfg.thumbBlurRadiusDp.dp,
                                 useVibrancy = true,
-                                chromaticAberration = 0.5f,
-                                depthEffect = true,
+                                chromaticAberration = cfg.thumbChromaticAberration,
+                                depthEffect = cfg.thumbDepthEffect,
                                 buttonStyle = true,
                             )
                         }

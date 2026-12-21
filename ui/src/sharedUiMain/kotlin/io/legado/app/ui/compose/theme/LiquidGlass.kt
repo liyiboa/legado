@@ -68,24 +68,28 @@ internal fun Modifier.proceduralLiquidGlass(
     alpha: Float,
     dark: Boolean,
 ): Modifier {
+    val cfg = GlassConfigStore.config
+    val p = cfg.procedural
     val opaqueBase = color.copy(alpha = 1f)
-    val glassBase = if (dark) lerp(opaqueBase, Color.White, 0.09f) else lerp(opaqueBase, Color.White, 0.58f)
-    val topAlpha = (alpha + 0.06f).coerceIn(0f, 0.96f)
-    val bottomAlpha = (alpha - 0.05f).coerceIn(0f, 0.96f)
-    val topHighlight = Color.White.copy(alpha = if (dark) 0.18f else 0.36f)
-    val topHighlightSoft = Color.White.copy(alpha = if (dark) 0.05f else 0.08f)
-    val bottomShade = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f)
-    val rimTop = Color.White.copy(alpha = if (dark) 0.46f else 0.78f)
-    val rimBottom = Color.White.copy(alpha = if (dark) 0.08f else 0.18f)
-    val innerGlow = Color.White.copy(alpha = if (dark) 0.16f else 0.26f)
+    val glassBase = if (dark) lerp(opaqueBase, Color.White, p.darkLightenMix) else lerp(opaqueBase, Color.White, p.lightLightenMix)
+    val topAlpha = (alpha + p.topAlphaAdd).coerceIn(0f, 0.96f)
+    val bottomAlpha = (alpha - p.bottomAlphaSub).coerceIn(0f, 0.96f)
+    val topHighlight = Color.White.copy(alpha = if (dark) p.topHighlightAlphaDark else p.topHighlightAlphaLight)
+    val topHighlightSoft = Color.White.copy(alpha = if (dark) p.topHighlightSoftAlphaDark else p.topHighlightSoftAlphaLight)
+    val bottomShade = Color.Black.copy(alpha = if (dark) p.bottomShadeAlphaDark else p.bottomShadeAlphaLight)
+    val rimTop = Color.White.copy(alpha = if (dark) p.rimTopAlphaDark else p.rimTopAlphaLight)
+    val rimBottom = Color.White.copy(alpha = if (dark) p.rimBottomAlphaDark else p.rimBottomAlphaLight)
+    val innerGlow = Color.White.copy(alpha = if (dark) p.innerGlowAlphaDark else p.innerGlowAlphaLight)
+    val shadowAmbientAlpha = if (dark) p.shadowAmbientAlphaDark else p.shadowAmbientAlphaLight
+    val shadowSpotAlpha = if (dark) p.shadowSpotAlphaDark else p.shadowSpotAlphaLight
 
     return this
         .shadow(
             elevation = elevation,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.16f),
-            spotColor = Color.Black.copy(alpha = if (dark) 0.36f else 0.22f),
+            ambientColor = Color.Black.copy(alpha = shadowAmbientAlpha),
+            spotColor = Color.Black.copy(alpha = shadowSpotAlpha),
         )
         .clip(shape)
         .drawBehind {
@@ -139,7 +143,7 @@ internal fun Modifier.proceduralLiquidGlass(
                     endY = h,
                 ),
             )
-            val rimWidth = 1.dp.toPx()
+            val rimWidth = p.rimWidthDp.dp.toPx()
             drawPath(
                 path = path,
                 brush = Brush.verticalGradient(
@@ -149,7 +153,7 @@ internal fun Modifier.proceduralLiquidGlass(
                 ),
                 style = Stroke(width = rimWidth),
             )
-            if (w > 8.dp.toPx() && h > 8.dp.toPx()) {
+            if (w > p.innerGlowMinSizeDp.dp.toPx() && h > p.innerGlowMinSizeDp.dp.toPx()) {
                 drawPath(
                     path = path,
                     brush = Brush.verticalGradient(
@@ -160,7 +164,7 @@ internal fun Modifier.proceduralLiquidGlass(
                         startY = 0f,
                         endY = h,
                     ),
-                    style = Stroke(width = 0.6.dp.toPx()),
+                    style = Stroke(width = p.innerGlowWidthDp.dp.toPx()),
                 )
             }
         }
@@ -187,9 +191,9 @@ fun Modifier.liquidGlass(
     refractionAmount: Dp? = null,
     blurRadius: Dp? = null,
     useVibrancy: Boolean = true,
-    chromaticAberration: Float = 0f,
+    chromaticAberration: Float? = null,
     /** 默认对齐底栏胶囊: 默认透镜不做景深增强 */
-    depthEffect: Boolean = false,
+    depthEffect: Boolean? = null,
     /** 独立按钮材质: 表面染色/白边/投影对齐底栏胶囊 */
     buttonStyle: Boolean = false,
 ): Modifier {
@@ -199,6 +203,9 @@ fun Modifier.liquidGlass(
     if (!isGlassLiquidSupported()) {
         return this.proceduralLiquidGlass(shape, color, elevation, alpha, dark)
     }
+    val cfg = GlassConfigStore.config
+    val fallbackChromatic = if (buttonStyle) cfg.button.chromaticAberration else cfg.panel.chromaticAberration
+    val fallbackDepth = if (buttonStyle) cfg.button.depthEffect else cfg.panel.depthEffect
     val localBackdrop = if (useLocalBackdrop) LocalLiquidGlassBackdrop.current else null
     if (localBackdrop != null) {
         DisposableEffect(localBackdrop) {
@@ -218,8 +225,8 @@ fun Modifier.liquidGlass(
         refractionAmount = refractionAmount,
         blurRadius = blurRadius,
         useVibrancy = useVibrancy,
-        chromaticAberration = chromaticAberration,
-        depthEffect = depthEffect,
+        chromaticAberration = chromaticAberration ?: fallbackChromatic,
+        depthEffect = depthEffect ?: fallbackDepth,
         buttonStyle = buttonStyle,
     )
 }
@@ -232,17 +239,20 @@ fun Modifier.liquidGlass(
 @Composable
 fun Modifier.liquidGlassButton(
     shape: Shape,
-    elevation: Dp = 10.dp,
-    alpha: Float = 0.58f,
+    elevation: Dp? = null,
+    alpha: Float? = null,
 ): Modifier {
     // 按钮自身的玻璃就是透镜 (液体折射/饱和/模糊在 liquidGlass 内完成),
     // 触摸/长按只做底栏同款 Q 弹放大, 不叠加额外触摸层。
+    val cfg = GlassConfigStore.config
+    val buttonCfg = cfg.button
+    val globalCfg = cfg.global
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) LiquidGlassPressScale else 1f,
+        targetValue = if (pressed) globalCfg.pressScale else 1f,
         animationSpec = spring(
-            dampingRatio = LiquidGlassPressDamping,
-            stiffness = LiquidGlassPressStiffness,
+            dampingRatio = globalCfg.pressDamping,
+            stiffness = globalCfg.pressStiffness,
             visibilityThreshold = 0.001f,
         ),
         label = "liquidGlassButtonBounce",
@@ -268,14 +278,14 @@ fun Modifier.liquidGlassButton(
         .liquidGlass(
             shape = shape,
             color = AppTheme.colors.bottomBackground,
-            elevation = elevation,
-            alpha = alpha,
-            refractionHeight = 24.dp,
-            refractionAmount = 24.dp,
-            blurRadius = 4.dp,
+            elevation = elevation ?: buttonCfg.defaultElevationDp.dp,
+            alpha = alpha ?: buttonCfg.defaultAlpha,
+            refractionHeight = buttonCfg.refractionHeightDp.dp,
+            refractionAmount = buttonCfg.refractionAmountDp.dp,
+            blurRadius = buttonCfg.blurRadiusDp.dp,
             useVibrancy = true,
-            chromaticAberration = 0f,
-            depthEffect = false,
+            chromaticAberration = buttonCfg.chromaticAberration,
+            depthEffect = buttonCfg.depthEffect,
             buttonStyle = true,
         )
 }
@@ -287,22 +297,26 @@ fun Modifier.liquidGlassButton(
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape? = null,
     color: Color = AppTheme.colors.fillet,
-    elevation: Dp = 14.dp,
-    alpha: Float = 0.72f,
+    elevation: Dp? = null,
+    alpha: Float? = null,
     isDarkGlass: Boolean? = null,
     contentColor: Color = AppTheme.colors.primaryText,
     useLocalBackdrop: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val panelCfg = GlassConfigStore.config.panel
+    val resolvedShape = shape ?: RoundedCornerShape(panelCfg.cornerRadiusDp.dp)
+    val resolvedElevation = elevation ?: panelCfg.defaultElevationDp.dp
+    val resolvedAlpha = alpha ?: panelCfg.defaultAlpha
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         Box(
             modifier = modifier.liquidGlass(
-                shape = shape,
+                shape = resolvedShape,
                 color = color,
-                elevation = elevation,
-                alpha = alpha,
+                elevation = resolvedElevation,
+                alpha = resolvedAlpha,
                 isDarkGlass = isDarkGlass,
                 useLocalBackdrop = useLocalBackdrop,
             ),
@@ -332,12 +346,16 @@ fun LiquidGlassTopBar(
     if (LocalEInk.current) {
         Box(modifier = modifier.fillMaxWidth(), content = content)
     } else {
+        val cfg = GlassConfigStore.config.button
         CompositionLocalProvider(LocalLiquidGlassTopBar provides true) {
             Box(
                 modifier = modifier
                     .fillMaxWidth()
                     .platformStatusBarPadding()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(
+                        horizontal = cfg.topBarHorizontalPaddingDp.dp,
+                        vertical = cfg.topBarVerticalPaddingDp.dp,
+                    ),
                 content = content,
             )
         }

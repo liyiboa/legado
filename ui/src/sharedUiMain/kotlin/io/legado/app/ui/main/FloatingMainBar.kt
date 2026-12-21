@@ -114,6 +114,9 @@ import io.legado.app.ui.compose.platform.rememberPainter
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.rememberVisibleNavigationBarHeightPx
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.BottomBarGlassParams
+import io.legado.app.ui.compose.theme.GlassConfigStore
+import io.legado.app.ui.compose.theme.parseGlassColor
 import io.legado.app.ui.compose.theme.pressBounce
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -143,23 +146,15 @@ internal data class FloatingBottomBarMetrics(
     val bottomMargin: Dp,
 )
 
-/** 底栏左右留白 (比 YunX 32dp 略宽一点, 胶囊横向更收窄)。 */
-private val BarHorizontalPadding = 34.dp
-
-/** 悬浮胶囊最小高度 (图标 + 文字; 对齐 YunX 64dp)。 */
-private val FloatingBarMinHeight = 64.dp
-
-/** 胶囊与选中透镜的内边距 (YunX: 64dp 胶囊内嵌 56dp 透镜)。 */
-private val BarInnerPadding = 4.dp
-
-/** 胶囊下方与列表末项之间留出的呼吸空间 (供各 tab 列表 contentPadding 使用)。 */
-internal val FloatingBarContentSpacing = 12.dp
+/** 悬浮胶囊最小高度 / 内边距 / 呼吸间距均由 [GlassConfigStore.config.bottomBar] 控制。 */
+internal val FloatingBarContentSpacing: Dp
+    get() = GlassConfigStore.config.bottomBar.contentSpacingDp.dp
 
 /**
  * 计算悬浮底栏尺寸:
- * - 胶囊高度取配置 bottomBarHeight, 但至少撑得起同款观感 (有标签 64dp / 纯图标 56dp);
- * - 底部留白对齐 YunX: 手势条 (≤16dp) 取 16dp, 三键导航 (≥28dp) 取系统栏高,
- *   中间档取导航高 + 4dp。
+ * - 胶囊高度取配置 bottomBarHeight, 但至少撑得起同款观感 (默认 64dp);
+ * - 底部留白对齐 YunX: 手势条取 gestureMarginDp, 三键导航取系统栏高,
+ *   中间档取导航高 + midMarginExtraDp。
  */
 @Composable
 internal fun rememberFloatingBottomBarMetrics(
@@ -167,16 +162,17 @@ internal fun rememberFloatingBottomBarMetrics(
     barLabelMode: Int,
     tabCount: Int,
 ): FloatingBottomBarMetrics {
+    val cfg = GlassConfigStore.config.bottomBar
     val density = LocalDensity.current
     val navBottomPx = rememberVisibleNavigationBarHeightPx()
     val navBottomDp = with(density) { navBottomPx.toDp() }
     val bottomMargin = when {
-        navBottomDp <= 16.dp -> 16.dp
-        navBottomDp >= 28.dp -> navBottomDp
-        else -> navBottomDp + 4.dp
+        navBottomDp <= cfg.gestureThresholdDp.dp -> cfg.gestureMarginDp.dp
+        navBottomDp >= cfg.threeButtonThresholdDp.dp -> navBottomDp
+        else -> navBottomDp + cfg.midMarginExtraDp.dp
     }
-    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少 64dp
-    val capsuleHeight = maxOf(barHeight.dp, FloatingBarMinHeight)
+    // 悬浮底栏始终显示图标下方文字, 胶囊高度至少取配置最小高度
+    val capsuleHeight = maxOf(barHeight.dp, cfg.minHeightDp.dp)
     return remember(capsuleHeight, bottomMargin) {
         FloatingBottomBarMetrics(capsuleHeight, bottomMargin)
     }
@@ -184,7 +180,7 @@ internal fun rememberFloatingBottomBarMetrics(
 
 /** 内容区底部总避让: 胶囊 + 底部留白 + 呼吸间距。 */
 internal fun FloatingBottomBarMetrics.contentBottomInset(): Dp =
-    capsuleHeight + bottomMargin + FloatingBarContentSpacing
+    capsuleHeight + bottomMargin + GlassConfigStore.config.bottomBar.contentSpacingDp.dp
 
 /**
  * 主内容层捕获器: 由内容容器挂 [captureMainBackdrop] 录制到 [layer],
@@ -365,12 +361,17 @@ internal fun MainFloatingBottomBar(
     pagerScrollProvider: () -> Boolean = { false },
 ) {
     val colors = rememberMainNavColors()
+    val barCfg = GlassConfigStore.config.bottomBar
+    val blurSigmaScale = GlassConfigStore.config.global.blurSigmaScale
+    val selectedTint = parseGlassColor(barCfg.selectedColorHex, colors.accent)
+    val unselectedTint = parseGlassColor(barCfg.unselectedColorHex, colors.item)
     val themeStore = LocalThemeStoreProvider.current
     val isDark = AppTheme.colors.isDark
     val glassSupported = isGlassLiquidSupported()
     val density = LocalDensity.current
     val metrics = rememberFloatingBottomBarMetrics(barHeight, labelMode, tags.size)
     val capsuleHeight = metrics.capsuleHeight
+    val innerPadding = barCfg.innerPaddingDp.dp
     val labels = tags.map { rememberString(it.navLabelKey()) }
     val textMeasurer = rememberTextMeasurer()
 
@@ -411,13 +412,17 @@ internal fun MainFloatingBottomBar(
                 false
             } else {
                 if (anchor.isNaN()) anchor = position.roundToInt().toFloat()
-                if (!triggered && abs(position - anchor) >= 1f / 3f) triggered = true
+                if (!triggered && abs(position - anchor) >= barCfg.pagerTriggerFraction) triggered = true
                 triggered
             }
         }.collect { active ->
             pagerPress.animateTo(
                 targetValue = if (active) 1f else 0f,
-                animationSpec = spring(dampingRatio = 1f, stiffness = 800f, visibilityThreshold = 0.001f),
+                animationSpec = spring(
+                    dampingRatio = barCfg.pagerSpringDamping,
+                    stiffness = barCfg.pagerSpringStiffness,
+                    visibilityThreshold = 0.001f,
+                ),
             )
         }
     }
@@ -434,25 +439,33 @@ internal fun MainFloatingBottomBar(
     // 主题容器色近似 MIUIX surfaceContainer: 浅色偏白磨砂 / 深色底微提亮
     val opaqueBase = themeStore.backgroundColor.copy(alpha = 1f)
     val surfaceContainer = if (isDark) {
-        lerpColor(opaqueBase, Color.White, 0.08f)
+        lerpColor(opaqueBase, Color.White, barCfg.containerTintDarkWhiteMix)
     } else {
-        lerpColor(opaqueBase, Color.White, 0.72f)
+        lerpColor(opaqueBase, Color.White, barCfg.containerTintLightWhiteMix)
     }
-    val containerColor = if (glassSupported) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
+    val containerColor = if (glassSupported) {
+        surfaceContainer.copy(alpha = barCfg.containerTintAlpha)
+    } else {
+        surfaceContainer
+    }
 
-    val innerPadPx = with(density) { BarInnerPadding.toPx() }
-    val rubberBandPx = with(density) { 4.dp.toPx() }
-    val barPressExtraPx = with(density) { 8.dp.toPx() }
-    val blurRadiusPx = with(density) { 4.dp.toPx() }
-    val barRefractionHeightPx = with(density) { 24.dp.toPx() }
-    val barRefractionAmountPx = with(density) { 24.dp.toPx() }
-    val lensRefractionHeightPx = with(density) { 10.dp.toPx() }
-    val lensRefractionAmountPx = with(density) { 14.dp.toPx() }
+    val innerPadPx = with(density) { innerPadding.toPx() }
+    val rubberBandPx = with(density) { barCfg.rubberBandDp.dp.toPx() }
+    val barPressExtraPx = with(density) { barCfg.pressScaleExtraDp.dp.toPx() }
+    val blurRadiusPx = with(density) { barCfg.blurRadiusDp.dp.toPx() }
+    val barRefractionHeightPx = with(density) { barCfg.refractionHeightDp.dp.toPx() }
+    val barRefractionAmountPx = with(density) { barCfg.refractionAmountDp.dp.toPx() }
+    val lensRefractionHeightPx = with(density) { barCfg.lensRefractionHeightDp.dp.toPx() }
+    val lensRefractionAmountPx = with(density) { barCfg.lensRefractionAmountDp.dp.toPx() }
     val barPadPx = ceil(barRefractionAmountPx).toInt() + 2
     val lensPadPx = ceil(lensRefractionAmountPx).toInt() + 2
-    val lensHeightPx = with(density) { (capsuleHeight - BarInnerPadding * 2).toPx() }
-    val innerShadowHeightPx = with(density) { 8.dp.toPx() }
-    val rimStrokePx = with(density) { 1.dp.toPx() }
+    val lensHeightPx = with(density) { (capsuleHeight - innerPadding * 2).toPx() }
+    val innerShadowHeightPx = with(density) { barCfg.lensInnerShadowHeightDp.dp.toPx() }
+    val rimStrokePx = with(density) { barCfg.rimWidthDp.dp.toPx() }
+    val rimColors = listOf(
+        Color.White.copy(alpha = if (isDark) barCfg.rimTopAlphaDark else barCfg.rimTopAlphaLight),
+        Color.White.copy(alpha = if (isDark) barCfg.rimBottomAlphaDark else barCfg.rimBottomAlphaLight),
+    )
 
     val barBackdropLayer = rememberGraphicsLayer()
     val lensInputLayer = rememberGraphicsLayer()
@@ -465,26 +478,31 @@ internal fun MainFloatingBottomBar(
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth().padding(bottom = metrics.bottomMargin),
     ) {
-        val horizontalBarPadding = 14.dp
-        val searchButtonSize = capsuleHeight
-        val searchGap = 10.dp
-        val searchIconSize = iconSize.dp
+        val horizontalBarPadding = barCfg.barRowPaddingDp.dp
+        val searchButtonSize = capsuleHeight * barCfg.searchButtonSizeScale
+        val searchGap = barCfg.searchGapDp.dp
+        val searchIconSize = iconSize.dp * barCfg.searchIconSizeScale
         val availableCapsuleWidth =
             (maxWidth - horizontalBarPadding * 2 - searchButtonSize - searchGap).coerceAtLeast(0.dp)
-        val measuredLabelWidth = remember(labels, textMeasurer) {
-            labels.maxOfOrNull { textMeasurer.measure(it, TextStyle(fontSize = 11.sp)).size.width } ?: 0
+        val measuredLabelWidth = remember(labels, textMeasurer, barCfg.tabLabelFontSizeSp) {
+            labels.maxOfOrNull {
+                textMeasurer.measure(it, TextStyle(fontSize = barCfg.tabLabelFontSizeSp.sp)).size.width
+            } ?: 0
         }
         val labelWidthDp = with(density) { measuredLabelWidth.toDp() }
-        val desiredTabWidth = maxOf(64.dp, labelWidthDp + 18.dp)
+        val desiredTabWidth = maxOf(barCfg.minTabWidthDp.dp, labelWidthDp + barCfg.labelExtraWidthDp.dp)
         val maxTabWidth = if (tags.isEmpty()) 0.dp else {
-            ((availableCapsuleWidth - BarInnerPadding * 2) / tags.size).coerceAtLeast(0.dp)
+            ((availableCapsuleWidth - innerPadding * 2) / tags.size).coerceAtLeast(0.dp)
         }
         val tabWidthDp =
             if (maxTabWidth > 0.dp) minOf(desiredTabWidth, maxTabWidth) else desiredTabWidth
-        val targetCapsuleWidth = (tabWidthDp * tags.size + BarInnerPadding * 2).coerceAtLeast(0.dp)
+        val targetCapsuleWidth = (tabWidthDp * tags.size + innerPadding * 2).coerceAtLeast(0.dp)
         val capsuleWidthDp by animateDpAsState(
             targetValue = targetCapsuleWidth,
-            animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            animationSpec = spring(
+                dampingRatio = barCfg.capsuleWidthDamping,
+                stiffness = barCfg.capsuleWidthStiffness,
+            ),
             label = "floatingBarCapsuleWidth",
         )
         Row(
@@ -519,11 +537,11 @@ internal fun MainFloatingBottomBar(
                 }
                 // 悬浮胶囊外缘投影 (YunX 同款观感需要底部悬浮层次; E-Ink 不进入本组件)
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = barCfg.shadowElevationDp.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.22f),
-                    spotColor = Color.Black.copy(alpha = 0.32f),
+                    ambientColor = Color.Black.copy(alpha = barCfg.shadowAmbientAlpha),
+                    spotColor = Color.Black.copy(alpha = barCfg.shadowSpotAlpha),
                 )
                 .clip(CircleShape)
                 .drawBehind {
@@ -543,9 +561,12 @@ internal fun MainFloatingBottomBar(
                                 paddingPx = barPadPx.toFloat(),
                                 cornerRadiusPx = size.height / 2f,
                                 blurRadiusPx = blurRadiusPx,
-                                saturation = 1.5f,
+                                saturation = barCfg.saturation,
                                 refractionHeightPx = barRefractionHeightPx,
                                 refractionAmountPx = barRefractionAmountPx,
+                                depthEffect = barCfg.depthEffect,
+                                chromaticAberration = barCfg.chromaticAberration,
+                                blurSigmaScale = blurSigmaScale,
                             )
                             if (effect != null) {
                                 barBackdropLayer.renderEffect = effect
@@ -564,13 +585,13 @@ internal fun MainFloatingBottomBar(
                             color = containerColor,
                             cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                         )
-                        // 按压高光: 3% 白色 Plus + 以选中透镜中心为圆心的 6% 径向光
+                        // 按压高光: 白色 Plus + 以选中透镜中心为圆心的径向光
                         if (press > 0.001f) {
                             drawRect(
-                                color = Color.White.copy(alpha = 0.03f * press),
+                                color = Color.White.copy(alpha = barCfg.pressWhiteAlpha * press),
                                 blendMode = BlendMode.Plus,
                             )
-                            val glow = Color.White.copy(alpha = 0.06f * press)
+                            val glow = Color.White.copy(alpha = barCfg.pressRadialGlowAlpha * press)
                             val center = Offset(
                                 x = innerPadPx + (lensValue + 0.5f) * tabWidthPx,
                                 y = size.height / 2f,
@@ -579,18 +600,15 @@ internal fun MainFloatingBottomBar(
                                 brush = Brush.radialGradient(
                                     colors = listOf(glow, glow, Color.Transparent),
                                     center = center,
-                                    radius = size.minDimension * 1.2f,
+                                    radius = size.minDimension * barCfg.pressRadialGlowRadiusScale,
                                 ),
                                 blendMode = BlendMode.Plus,
                             )
                         }
-                        // 玻璃胶囊 1dp 渐变描边 (顶部亮、底部淡)
+                        // 玻璃胶囊渐变描边 (顶部亮、底部淡)
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.22f else 0.45f),
-                                    Color.White.copy(alpha = if (isDark) 0.03f else 0.10f),
-                                ),
+                                colors = rimColors,
                                 startY = 0f,
                                 endY = size.height,
                             ),
@@ -656,7 +674,7 @@ internal fun MainFloatingBottomBar(
                             if (completed) animator.onUp() else animator.onCancel()
                         }
                     }
-                    .padding(BarInnerPadding),
+                    .padding(innerPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tags.forEachIndexed { index, tag ->
@@ -665,7 +683,7 @@ internal fun MainFloatingBottomBar(
                         tag = tag,
                         label = labels.getOrElse(index) { "" },
                         selected = selected,
-                        tint = if (selected) colors.accent else colors.item,
+                        tint = if (selected) selectedTint else unselectedTint,
                         showLabel = true,
                         iconSize = iconSize,
                         onItemClick = {
@@ -684,9 +702,9 @@ internal fun MainFloatingBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = BarInnerPadding)
+                    .padding(vertical = innerPadding)
                     .captureLensIcons(iconsBackdrop)
-                    .padding(horizontal = BarInnerPadding)
+                    .padding(horizontal = innerPadding)
                     .clearAndSetSemantics {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -698,8 +716,8 @@ internal fun MainFloatingBottomBar(
                         selected = selected,
                         showLabel = true,
                         iconSize = iconSize,
-                        tint = colors.accent,
-                        scaleProvider = { lerp(1f, 1.1f, effectivePressProvider()) },
+                        tint = selectedTint,
+                        scaleProvider = { lerp(1f, barCfg.lensIconPressScale, effectivePressProvider()) },
                     )
                 }
             }
@@ -712,7 +730,9 @@ internal fun MainFloatingBottomBar(
                 .drawBehind {
                     drawGlassLens(
                         glassSupported = glassSupported,
-                        colors = colors,
+                        barCfg = barCfg,
+                        accentColor = selectedTint,
+                        blurSigmaScale = blurSigmaScale,
                         isDark = isDark,
                         containerColor = containerColor,
                         animator = animator,
@@ -750,11 +770,11 @@ internal fun MainFloatingBottomBar(
                     }
                     .pressBounce(searchInteraction)
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = barCfg.shadowElevationDp.dp,
                         shape = CircleShape,
                         clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.22f),
-                        spotColor = Color.Black.copy(alpha = 0.32f),
+                        ambientColor = Color.Black.copy(alpha = barCfg.shadowAmbientAlpha),
+                        spotColor = Color.Black.copy(alpha = barCfg.shadowSpotAlpha),
                     )
                     .clip(CircleShape)
                     .drawBehind {
@@ -771,9 +791,12 @@ internal fun MainFloatingBottomBar(
                                     paddingPx = barPadPx.toFloat(),
                                     cornerRadiusPx = size.height / 2f,
                                     blurRadiusPx = blurRadiusPx,
-                                    saturation = 1.5f,
+                                    saturation = barCfg.saturation,
                                     refractionHeightPx = barRefractionHeightPx,
                                     refractionAmountPx = barRefractionAmountPx,
+                                    depthEffect = barCfg.depthEffect,
+                                    chromaticAberration = barCfg.chromaticAberration,
+                                    blurSigmaScale = blurSigmaScale,
                                 )
                                 if (effect != null) {
                                     searchBackdropLayer.renderEffect = effect
@@ -794,10 +817,7 @@ internal fun MainFloatingBottomBar(
                             )
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (isDark) 0.22f else 0.45f),
-                                        Color.White.copy(alpha = if (isDark) 0.03f else 0.10f),
-                                    ),
+                                    colors = rimColors,
                                     startY = 0f,
                                     endY = size.height,
                                 ),
@@ -821,19 +841,22 @@ internal fun MainFloatingBottomBar(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(
+                        barCfg.searchLabelSpacingDp.dp,
+                        Alignment.CenterVertically,
+                    ),
                 ) {
                     Icon(
                         painter = rememberPainter("ic_search"),
                         contentDescription = searchLabel,
-                        tint = colors.item,
+                        tint = unselectedTint,
                         modifier = Modifier.size(searchIconSize),
                     )
                     Text(
                         text = searchLabel,
-                        color = colors.item,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
+                        color = unselectedTint,
+                        fontSize = barCfg.searchLabelFontSizeSp.sp,
+                        lineHeight = barCfg.searchLabelLineHeightSp.sp,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -861,7 +884,9 @@ private fun panelOffsetPx(
  */
 private fun DrawScope.drawGlassLens(
     glassSupported: Boolean,
-    colors: MainNavColors,
+    barCfg: BottomBarGlassParams,
+    accentColor: Color,
+    blurSigmaScale: Float,
     isDark: Boolean,
     containerColor: Color,
     animator: FloatingBarAnimator,
@@ -895,9 +920,9 @@ private fun DrawScope.drawGlassLens(
     val lensLeftVisual = lensLeftRel + panelOffset
 
     if (!glassSupported) {
-        // YunX 非 shader 兜底: 15% 强调色胶囊底
+        // YunX 非 shader 兜底: 强调色胶囊底
         drawRoundRect(
-            color = colors.accent.copy(alpha = 0.15f),
+            color = accentColor.copy(alpha = barCfg.lensFallbackAccentAlpha),
             topLeft = Offset(lensLeftVisual, lensTop),
             size = Size(lensW, lensH),
             cornerRadius = CornerRadius(lensH / 2f, lensH / 2f),
@@ -937,10 +962,10 @@ private fun DrawScope.drawGlassLens(
         }
         // 4) 透镜内的按压高光 (与可见胶囊同一圆心, 相对透镜)
         if (press > 0.001f) {
-            val glow = Color.White.copy(alpha = 0.06f * press)
+            val glow = Color.White.copy(alpha = barCfg.pressRadialGlowAlpha * press)
             val center = Offset(lensPadF + lensW / 2f, lensPadF + lensH / 2f)
             drawRect(
-                color = Color.White.copy(alpha = 0.03f * press),
+                color = Color.White.copy(alpha = barCfg.pressWhiteAlpha * press),
                 topLeft = Offset(lensPadF, lensPadF),
                 size = Size(lensW, lensH),
                 blendMode = BlendMode.Plus,
@@ -949,7 +974,7 @@ private fun DrawScope.drawGlassLens(
                 brush = Brush.radialGradient(
                     colors = listOf(glow, glow, Color.Transparent),
                     center = center,
-                    radius = lensH * 1.2f,
+                    radius = lensH * barCfg.pressRadialGlowRadiusScale,
                 ),
                 topLeft = Offset(lensPadF, lensPadF),
                 size = Size(lensW, lensH),
@@ -959,20 +984,26 @@ private fun DrawScope.drawGlassLens(
     }
 
     // 按压时叠第二层折射 + 色散; 未按压不折射 (YunX lens() 在 refractionHeight<=0 时直接跳过)
-    lensInputLayer.renderEffect = if (press > 0.001f) {
+    val lensEffectFactor = if (barCfg.lensRefractOnPressOnly) press else 1f
+    lensInputLayer.renderEffect = if (lensEffectFactor > 0.001f) {
         createGlassLensEffect(
             widthPx = lensW,
             heightPx = lensH,
             paddingPx = lensPadF,
             cornerRadiusPx = lensH / 2f,
-            refractionHeightPx = lensRefractionHeightPx * press,
-            refractionAmountPx = lensRefractionAmountPx * press,
+            refractionHeightPx = lensRefractionHeightPx * lensEffectFactor,
+            refractionAmountPx = lensRefractionAmountPx * lensEffectFactor,
+            blurRadiusPx = barCfg.lensBlurRadiusDp.dp.toPx(),
+            saturation = barCfg.lensSaturation,
+            depthEffect = barCfg.lensDepthEffect,
+            chromaticAberration = barCfg.lensChromaticAberration,
+            blurSigmaScale = blurSigmaScale,
         )
     } else {
         null
     }
 
-    val lensScale = lerp(1f, 66f / 56f, press)
+    val lensScale = lerp(1f, barCfg.lensPressScale, press)
     val lensCenter = Offset(lensLeftVisual + lensW / 2f, lensTop + lensH / 2f)
     val pillPath = Path().apply {
         addRoundRect(
@@ -982,7 +1013,11 @@ private fun DrawScope.drawGlassLens(
             )
         )
     }
-    val surfaceTint = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+    val surfaceTint = if (isDark) {
+        Color.White.copy(alpha = barCfg.lensSurfaceTintAlphaDark)
+    } else {
+        Color.Black.copy(alpha = barCfg.lensSurfaceTintAlphaLight)
+    }
 
     withTransform({
         scale(lensScale, lensScale, pivot = lensCenter)
@@ -999,17 +1034,17 @@ private fun DrawScope.drawGlassLens(
                 alpha = (1f - press).coerceIn(0f, 1f),
             )
             drawRect(
-                color = Color.Black.copy(alpha = 0.03f * press),
+                color = Color.Black.copy(alpha = barCfg.lensPressedOverlayAlpha * press),
                 topLeft = Offset(lensLeftVisual, lensTop),
                 size = Size(lensW, lensH),
             )
-            // 内阴影: 按压时顶部 8dp × press 的 15% × press 黑色投影
+            // 内阴影: 按压时顶部 8dp × press 的黑色投影
             if (press > 0.001f) {
                 val shadowHeight = innerShadowHeightPx * press
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.15f * press),
+                            Color.Black.copy(alpha = barCfg.lensInnerShadowAlpha * press),
                             Color.Transparent,
                         ),
                         startY = lensTop,
@@ -1034,6 +1069,7 @@ private fun RowScope.FloatingBarItem(
     onItemClick: () -> Unit,
 ) {
     val painter = rememberPainter(tag.navIconKey(selected))
+    val barCfg = GlassConfigStore.config.bottomBar
     Column(
         modifier = Modifier
             .weight(1f)
@@ -1048,7 +1084,10 @@ private fun RowScope.FloatingBarItem(
             }
             .focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(
+            barCfg.tabVerticalSpacingDp.dp,
+            Alignment.CenterVertically,
+        ),
     ) {
         Icon(
             painter = painter,
@@ -1060,8 +1099,8 @@ private fun RowScope.FloatingBarItem(
             Text(
                 text = label,
                 color = tint,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = barCfg.tabLabelFontSizeSp.sp,
+                lineHeight = barCfg.tabLabelLineHeightSp.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Visible,
@@ -1082,6 +1121,7 @@ private fun RowScope.LensBarItem(
     scaleProvider: () -> Float,
 ) {
     val painter = rememberPainter(tag.navIconKey(selected))
+    val barCfg = GlassConfigStore.config.bottomBar
     Column(
         modifier = Modifier
             .weight(1f)
@@ -1092,7 +1132,10 @@ private fun RowScope.LensBarItem(
                 scaleY = s
             },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(
+            barCfg.tabVerticalSpacingDp.dp,
+            Alignment.CenterVertically,
+        ),
     ) {
         Icon(
             painter = painter,
@@ -1104,8 +1147,8 @@ private fun RowScope.LensBarItem(
             Text(
                 text = label,
                 color = tint,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = barCfg.tabLabelFontSizeSp.sp,
+                lineHeight = barCfg.tabLabelLineHeightSp.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Visible,
@@ -1161,14 +1204,39 @@ private class FloatingBarAnimator(
     private var releaseJob: Job? = null
     private val mutex = MutatorMutex()
 
-    private val valueSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
-    private val pressSpec = spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
+    private fun cfg(): BottomBarGlassParams = GlassConfigStore.config.bottomBar
+
+    private fun valueSpec() = spring(
+        dampingRatio = cfg().valueSpringDamping,
+        stiffness = cfg().valueSpringStiffness,
+        visibilityThreshold = 0.001f,
+    )
+
+    private fun pressSpec() = spring(
+        dampingRatio = cfg().pressSpringDamping,
+        stiffness = cfg().pressSpringStiffness,
+        visibilityThreshold = 0.001f,
+    )
 
     // 松手回弹时长缩短为最初(刚度1000)的 3/5: 过阻尼弹簧周期 T ∝ 1/sqrt(stiffness),
-    // 刚度按 1/0.6^2 ≈ 2.7778 放大: 1000 -> 2777.8, 300 -> 833.3
-    private val releaseValueSpec = spring(dampingRatio = 1f, stiffness = 2777.8f, visibilityThreshold = 0.001f)
-    private val releasePressSpec = spring(dampingRatio = 1f, stiffness = 2777.8f, visibilityThreshold = 0.001f)
-    private val dragReturnSpec = spring(dampingRatio = 1f, stiffness = 833.3f, visibilityThreshold = 0.5f)
+    // 刚度按 1/0.6^2 ≈ 2.7778 放大: 1000 -> 2777.8, 300 -> 833.3 (均可在配置中调整)
+    private fun releaseValueSpec() = spring(
+        dampingRatio = cfg().releaseSpringDamping,
+        stiffness = cfg().releaseSpringStiffness,
+        visibilityThreshold = 0.001f,
+    )
+
+    private fun releasePressSpec() = spring(
+        dampingRatio = cfg().releaseSpringDamping,
+        stiffness = cfg().releaseSpringStiffness,
+        visibilityThreshold = 0.001f,
+    )
+
+    private fun dragReturnSpec() = spring(
+        dampingRatio = cfg().dragReturnSpringDamping,
+        stiffness = cfg().dragReturnSpringStiffness,
+        visibilityThreshold = 0.5f,
+    )
 
     private fun maxIndex(): Int = (tabCount - 1).coerceAtLeast(0)
 
@@ -1193,7 +1261,7 @@ private class FloatingBarAnimator(
     private fun animateValueTo(index: Int) {
         scope.launch {
             mutex.mutate {
-                value.animateTo(index.toFloat(), valueSpec)
+                value.animateTo(index.toFloat(), valueSpec())
             }
         }
     }
@@ -1201,11 +1269,11 @@ private class FloatingBarAnimator(
     fun onDown(position: Offset) {
         releaseJob?.cancel()
         dragged = false
-        scope.launch { press.animateTo(1f, pressSpec) }
+        scope.launch { press.animateTo(1f, pressSpec()) }
         val pressedIndex = indexAt(position.x)
         if (tabWidthPx > 0f) {
             scope.launch {
-                value.animateTo(pressedIndex.toFloat(), valueSpec)
+                value.animateTo(pressedIndex.toFloat(), valueSpec())
             }
         }
     }
@@ -1215,7 +1283,7 @@ private class FloatingBarAnimator(
         if (tabWidthPx <= 0f) return
         val nextTarget = (value.targetValue + dx / tabWidthPx).coerceIn(0f, maxIndex().toFloat())
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            value.animateTo(nextTarget, valueSpec)
+            value.animateTo(nextTarget, valueSpec())
         }
         val nextOffset = dragOffset.value + dx
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1253,27 +1321,30 @@ private class FloatingBarAnimator(
             onSelect(clamped)
         }
         scope.launch {
-            press.animateTo(1f, pressSpec)
-            value.animateTo(clamped.toFloat(), valueSpec)
-            press.animateTo(0f, pressSpec)
+            press.animateTo(1f, pressSpec())
+            value.animateTo(clamped.toFloat(), valueSpec())
+            press.animateTo(0f, pressSpec())
         }
-        scope.launch { dragOffset.animateTo(0f, dragReturnSpec) }
+        scope.launch { dragOffset.animateTo(0f, dragReturnSpec()) }
     }
 
     private fun settle(targetIndex: Int) {
         releaseJob?.cancel()
-        scope.launch { dragOffset.animateTo(0f, dragReturnSpec) }
+        scope.launch { dragOffset.animateTo(0f, dragReturnSpec()) }
+        val settleCfg = cfg()
         releaseJob = scope.launch {
             val target = targetIndex.toFloat()
-            // 松手后透镜弹回最近页面整数位; 刚度已放大到 1.5625x, 时长约为原来的 4/5
-            launch { value.animateTo(target, releaseValueSpec) }
-            // 不等透镜完全停稳: 剩余距离 < 0.04 个 tab 时就开始收起按压态, 避免视觉悬停
-            if (abs(value.value - target) > 0.04f) {
-                withTimeoutOrNull(180L) {
-                    snapshotFlow { value.value }.first { abs(it - target) <= 0.04f }
+            // 松手后透镜弹回最近页面整数位
+            launch { value.animateTo(target, releaseValueSpec()) }
+            // 剩余距离足够小时开始收起按压态, 避免视觉悬停
+            if (abs(value.value - target) > settleCfg.settlePressDistance) {
+                withTimeoutOrNull(settleCfg.settlePressTimeoutMs.toLong()) {
+                    snapshotFlow { value.value }.first {
+                        abs(it - target) <= settleCfg.settlePressDistance
+                    }
                 }
             }
-            press.animateTo(0f, releasePressSpec)
+            press.animateTo(0f, releasePressSpec())
         }
     }
 }

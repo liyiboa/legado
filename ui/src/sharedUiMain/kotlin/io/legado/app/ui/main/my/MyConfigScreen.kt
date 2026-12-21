@@ -127,6 +127,8 @@ fun MyConfigScreen(
     onTvBoxManage: (() -> Unit)? = null,
     // 弹窗预览 (仅桌面端提供入口, 其余端 null 时条目不渲染)
     onDialogPreview: (() -> Unit)? = null,
+    // 液态玻璃参数设置页入口 (null 时隐藏该条目)
+    onLiquidGlassSetting: (() -> Unit)? = null,
     // 网络服务开关是否显示 (未注册 WebServerPlatform 的端没有该服务, 条目隐藏)
     showWebService: Boolean = false,
 ) {
@@ -194,6 +196,14 @@ fun MyConfigScreen(
                 icon = iconTheme,
                 onClick = onThemeSetting,
             )
+            if (onLiquidGlassSetting != null) {
+                preference(
+                    title = "液态玻璃",
+                    summary = "自定义模糊、折射、透镜、底栏、按钮、开关等参数",
+                    icon = iconTheme,
+                    onClick = onLiquidGlassSetting,
+                )
+            }
             preference(
                 title = titleBackupRestore,
                 summary = summaryWebDav,

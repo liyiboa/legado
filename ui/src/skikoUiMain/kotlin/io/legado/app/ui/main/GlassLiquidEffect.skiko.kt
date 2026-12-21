@@ -6,6 +6,7 @@ import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.ImageFilter
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
+import io.legado.app.ui.compose.theme.GlassConfigStore
 
 // Skiko 实际实现 (桌面 / iOS / 鸿蒙): SkSL RuntimeEffect + Skia ImageFilter 链。
 
@@ -25,7 +26,8 @@ private fun obtainBuilder(key: String, source: String): RuntimeShaderBuilder =
 private fun chain(inner: ImageFilter?, outer: ImageFilter): ImageFilter =
     if (inner != null) ImageFilter.makeCompose(outer, inner) else outer
 
-internal actual fun isGlassLiquidSupported(): Boolean = true
+internal actual fun isGlassLiquidSupported(): Boolean =
+    !GlassConfigStore.config.global.forceProceduralFallback
 
 internal actual fun createLiquidGlassEffect(
     widthPx: Float,
@@ -38,6 +40,7 @@ internal actual fun createLiquidGlassEffect(
     refractionAmountPx: Float,
     depthEffect: Boolean,
     chromaticAberration: Float,
+    blurSigmaScale: Float,
 ): RenderEffect? = try {
     var effect: ImageFilter? = null
 
@@ -51,7 +54,7 @@ internal actual fun createLiquidGlassEffect(
     }
 
     if (blurRadiusPx > 0f) {
-        val sigma = blurRadiusPx * 0.45f
+        val sigma = blurRadiusPx * blurSigmaScale
         effect = chain(effect, ImageFilter.makeBlur(sigma, sigma, FilterTileMode.CLAMP))
     }
 
