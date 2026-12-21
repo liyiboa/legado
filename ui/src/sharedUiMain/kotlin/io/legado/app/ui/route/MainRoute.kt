@@ -129,6 +129,7 @@ import io.legado.app.ui.root.MainTabSwitcher
 import io.legado.app.ui.root.PlatformCapabilityProviders
 import io.legado.app.ui.root.PlatformServiceProviders
 import io.legado.app.ui.root.RouteEntry
+import io.legado.app.ui.root.RouteEntryId
 import io.legado.app.ui.root.OnRouteLifecycle
 import io.legado.app.ui.root.RouteResultPayload
 import io.legado.app.ui.root.RouteResults
@@ -247,6 +248,10 @@ fun MainRoute(
     // rememberSaveable: 配合 LegadoApp 的 SaveableStateHolder, 返回主界面时恢复 tab 位置
     var currentPage by rememberSaveable { mutableStateOf(initialPage) }
 
+    // 主界面返回代数: 每次按返回键自增; 首页/发现页的异步查源导航据此丢弃
+    // "用户已返回/离开该 tab 后才完成"的延迟跳转, 避免返回后又跳到未加载出来的页面
+    val navEpoch = remember { mutableIntStateOf(0) }
+
     // 对照原版 BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT: pager 停稳页 (拖拽回弹/动画中不变),
     // 仅用于门控 home tab 的 section 网络加载——预组合的 tab 不加载, 真正翻到才加载
     var settledPage by rememberSaveable { mutableIntStateOf(initialPage) }
@@ -318,6 +323,8 @@ fun MainRoute(
     // enabled 条件: 主界面是栈顶 (详情页等打开时不拦截, 返回键正常出栈) 且无 Overlay
     // (Overlay 由 LegadoApp 根部 BackHandler 先关, 对齐原版"对话框先吃返回键")
     AppBackHandler(enabled = backStack.lastOrNull()?.id == entry.id && overlays.isEmpty()) {
+        // 返回键已按下: 让在途的异步查源/延迟跳转作废
+        navEpoch.intValue++
         if (homePageIndex >= 0 && currentPage != homePageIndex) {
             pageSelections.tryEmit(homePageIndex to true)
             return@AppBackHandler
@@ -372,7 +379,16 @@ fun MainRoute(
                 }
             }
         },
-        homeTab = { HomeTabContent(mainScreenModel.homeScreenModel, navigator, homeActive) },
+        homeTab = {
+            HomeTabContent(
+                screenModel = mainScreenModel.homeScreenModel,
+                navigator = navigator,
+                active = homeActive,
+                entryId = entry.id,
+                isTabActive = { visibleTags.getOrNull(currentPage) == BottomNavTag.HOME },
+                navEpoch = { navEpoch.intValue },
+            )
+        },
         bookshelfTab = {
             // 封面比例布局状态: 只在书架内容处下发, 其余 tab 封面保持无持有者的原路径
             CompositionLocalProvider(
@@ -394,6 +410,8 @@ fun MainRoute(
                 screenModel = mainScreenModel.exploreScreenModel,
                 listState = exploreListState,
                 navigator = navigator,
+                isTabActive = { visibleTags.getOrNull(currentPage) == BottomNavTag.DISCOVERY },
+                navEpoch = { navEpoch.intValue },
             )
         },
         myTab = { MyTabContent(navigator) },
@@ -474,6 +492,9 @@ private fun HomeTabContent(
     navigator: AppNavigator,
     // 主界面停稳页是否为本 tab (对照原版当前 Fragment 才 onResume→initTab)
     active: Boolean,
+    entryId: RouteEntryId,
+    isTabActive: () -> Boolean,
+    navEpoch: () -> Int,
 ) {
     val state by screenModel.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -485,11 +506,20 @@ private fun HomeTabContent(
     // sharedToken: 被点封面自签的页转场配对 token (只有进详情/音频页时才交给导航)
     val onBook: (SearchBook, HomeSection, Boolean, String?) -> Unit =
         { book, section, longClick, sharedToken ->
-            openHomeBook(book, section, longClick, sharedToken, navigator, scope)
+            // 点击时记下返回代数: 异步查源完成后若用户已返回/切走 tab 则不再跳转
+            val epoch = navEpoch()
+            openHomeBook(book, section, longClick, sharedToken, navigator, scope) {
+                navigator.currentEntry.id == entryId && isTabActive() && navEpoch() == epoch
+            }
         }
     // 对照 sectionCallback.onMoreClick: 标题行整行点击 → ExploreShow (该展示项的发现地址)
     val onMore: (HomeSection) -> Unit = { section ->
-        scope.launch { openExploreShow(section, navigator) }
+        val epoch = navEpoch()
+        scope.launch {
+            openExploreShow(section, navigator) {
+                navigator.currentEntry.id == entryId && isTabActive() && navEpoch() == epoch
+            }
+        }
     }
     HomeScreen(
         state = state,
@@ -574,6 +604,7 @@ private fun openHomeBook(
     sharedToken: String?,
     navigator: AppNavigator,
     scope: CoroutineScope,
+    canNavigate: () -> Boolean,
 ) {
     val urlParts = book.bookUrl.split("::", limit = 2)
     if (urlParts.size == 2) {
@@ -581,6 +612,8 @@ private fun openHomeBook(
             val source = withContext(IoDispatcher) {
                 AppDbProviders.get().bookSourceDao.getBookSource(section.sourceUrl)
             }
+            // 查源期间用户可能已返回/切走, 丢弃迟到的跳转
+            if (!canNavigate()) return@launch
             if (source != null) {
                 navigator.push(AppRoute.ExploreShow(source, urlParts[0], urlParts[1]))
             } else {
@@ -601,10 +634,15 @@ private fun openHomeBook(
 }
 
 /** 对照 sectionCallback.onMoreClick: 按 section 的 sourceUrl 取书源后跳 ExploreShow (搜索类展示项跳搜索模式) */
-private suspend fun openExploreShow(section: HomeSection, navigator: AppNavigator) {
+private suspend fun openExploreShow(
+    section: HomeSection,
+    navigator: AppNavigator,
+    canNavigate: () -> Boolean,
+) {
     val source = withContext(IoDispatcher) {
         AppDbProviders.get().bookSourceDao.getBookSource(section.sourceUrl)
     }
+    if (!canNavigate()) return
     if (source != null) {
         val searchKey = section.searchKey
         if (searchKey != null) {
@@ -1225,6 +1263,8 @@ private fun ExploreTabContent(
     screenModel: ExploreScreenModel,
     listState: LazyListState,
     navigator: AppNavigator,
+    isTabActive: () -> Boolean,
+    navEpoch: () -> Int,
 ) {
     val screenState by screenModel.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -1265,9 +1305,14 @@ private fun ExploreTabContent(
             // 对照 ExploreTabState.openPinned: 查 DB 取 source 后跳 ExploreShow; 失败 toast
             // 搜索类收藏 (searchKey 非空) 跳单源搜索结果页 (固定词)
             override fun onOpenPinned(pin: PinnedExplore) {
+                val epoch = navEpoch()
                 scope.launch {
                     val source = withContext(IoDispatcher) {
                         AppDbProviders.get().bookSourceDao.getBookSource(pin.sourceUrl)
+                    }
+                    // 异步查源期间用户可能已返回/切走 tab: 只在仍停留在当前主界面发现页时跳转
+                    if (navigator.currentEntry.id != entry.id || !isTabActive() || navEpoch() != epoch) {
+                        return@launch
                     }
                     if (source != null) {
                         val searchKey = pin.searchKey

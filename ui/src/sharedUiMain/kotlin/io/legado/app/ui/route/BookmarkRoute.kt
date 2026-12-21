@@ -98,7 +98,8 @@ fun BookmarkRoute(
                     }
                     // 跳转对应阅读页并定位到书签章节 (音频/视频/漫画/订阅各有自己的阅读页):
                     // 写死文本阅读路由会让非文本书的书签落到错页
-                    navigator.push(
+                    navigator.pushIfTop(
+                        entry.id,
                         book.toRouteRef().toReadRoute(
                             bookmark.chapterIndex,
                             bookmark.chapterPos

@@ -132,7 +132,9 @@ fun SearchRoute(
                     scope.launch {
                         val source = AppDbProviders.get().bookSourceDao.getBookSource(book.origin)
                         source?.let {
-                            navigator.push(
+                            // 异步查源期间用户可能已经返回, 只在搜索页仍是栈顶时才跳转
+                            navigator.pushIfTop(
+                                entry.id,
                                 AppRoute.ExploreShow(
                                     it,
                                     urlParts[0],

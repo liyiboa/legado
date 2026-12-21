@@ -159,11 +159,11 @@ fun ReadRecordRoute(
             scope.launch {
                 val found = AppDbProviders.get().bookDao.findByName(item.bookName).firstOrNull()
                 if (found != null) {
-                    navigator.push(found.toReadRoute())
+                    navigator.pushIfTop(entry.id, found.toReadRoute())
                 } else {
                     // 未命中跳搜索页并自动搜索书名 (对照原版跳 Search 带 searchKey;
                     // submit=true 默认自动提交, 之前漏传 key 导致搜索页空白不搜索)
-                    navigator.push(AppRoute.Search(key = item.bookName))
+                    navigator.pushIfTop(entry.id, AppRoute.Search(key = item.bookName))
                 }
             }
         }

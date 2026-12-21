@@ -175,6 +175,32 @@ class AppNavigator(
     val currentEntry: RouteEntry get() = backStack.value.last()
     val currentRoute: AppRoute get() = currentEntry.route
 
+    /** 指定页面是否仍是当前栈顶 (异步加载完成后的延迟导航 / 退出保护用)。 */
+    fun isEntryTop(entryId: RouteEntryId): Boolean = currentEntry.id == entryId
+
+    /**
+     * 仅在发起页仍是栈顶时才入栈: 防止异步查库/加载回调在用户已返回后才执行,
+     * 把页面又推回栈顶 (表现为返回后跳回未加载/已退出的页面)。
+     */
+    fun pushIfTop(
+        entryId: RouteEntryId,
+        route: AppRoute,
+        resultKey: String? = null,
+        sharedToken: String? = null,
+    ): RouteEntryId? {
+        if (!isEntryTop(entryId)) return null
+        return push(route, resultKey, sharedToken)
+    }
+
+    /** 仅在发起页仍是栈顶时才出栈, 理由同 [pushIfTop]。 */
+    fun popIfTop(
+        entryId: RouteEntryId,
+        payload: RouteResultPayload = RouteResultPayload.None,
+    ): Boolean {
+        if (!isEntryTop(entryId)) return false
+        return pop(payload)
+    }
+
     private val refreshHandlers = mutableMapOf<RouteEntryId, () -> Unit>()
 
     /**
