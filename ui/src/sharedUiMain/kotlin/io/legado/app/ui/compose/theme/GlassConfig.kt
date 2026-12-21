@@ -28,6 +28,8 @@ data class LiquidGlassConfig(
     val panel: PanelGlassParams = PanelGlassParams(),
     val menu: MenuGlassParams = MenuGlassParams(),
     val switch: SwitchGlassParams = SwitchGlassParams(),
+    /** 按钮/面板/菜单/开关等控件的常态双层透镜层 (复刻底栏拖动跟手态透镜参数)。 */
+    val controlLens: ControlLensGlassParams = ControlLensGlassParams(),
 )
 
 /** 全局：按压弹簧、着色器开关与模糊 sigma 换算比例。 */
@@ -247,6 +249,21 @@ data class MenuGlassParams(
     val cornerRadiusDp: Float = 20f,
     val elevationDp: Float = 12f,
     val alpha: Float = 0.55f,
+)
+
+/** 按钮 / 面板 / 菜单 / 开关等控件的常态双层透镜层参数。 */
+@Serializable
+data class ControlLensGlassParams(
+    /** 开启后所有液态玻璃控件走双层渲染: 底层原有玻璃 + 上层常态透镜。 */
+    val enabled: Boolean = true,
+    /** true = 直接复用底栏选中透镜的折射/景深/色散/模糊参数; false = 使用下方独立参数。 */
+    val followBottomBarLens: Boolean = true,
+    val blurRadiusDp: Float = 0f,
+    val saturation: Float = 1f,
+    val refractionHeightDp: Float = 10f,
+    val refractionAmountDp: Float = 14f,
+    val depthEffect: Boolean = true,
+    val chromaticAberration: Float = 0.5f,
 )
 
 /** 开关（轨道玻璃 + 滑块玻璃透镜）。 */
@@ -508,6 +525,15 @@ object GlassConfigStore {
                 pressScale = g.pressScale.coerceIn(1f, 2f),
                 pressStiffness = g.pressStiffness.coerceIn(10f, 20000f),
                 blurSigmaScale = g.blurSigmaScale.coerceIn(0.05f, 2f),
+            )
+        },
+        controlLens = controlLens.let { l ->
+            l.copy(
+                blurRadiusDp = l.blurRadiusDp.coerceIn(0f, 80f),
+                saturation = l.saturation.coerceIn(0f, 4f),
+                refractionHeightDp = l.refractionHeightDp.coerceIn(0f, 120f),
+                refractionAmountDp = l.refractionAmountDp.coerceIn(0f, 120f),
+                chromaticAberration = l.chromaticAberration.coerceIn(0f, 8f),
             )
         },
     )

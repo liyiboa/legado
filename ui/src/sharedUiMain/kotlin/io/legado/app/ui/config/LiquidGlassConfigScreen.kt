@@ -42,6 +42,7 @@ import io.legado.app.ui.compose.preference.preferenceCategory
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.BottomBarGlassParams
 import io.legado.app.ui.compose.theme.ButtonGlassParams
+import io.legado.app.ui.compose.theme.ControlLensGlassParams
 import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.GlobalGlassParams
 import io.legado.app.ui.compose.theme.LiquidGlassSurface
@@ -83,6 +84,10 @@ private fun updateGlobal(persist: Boolean, transform: (GlobalGlassParams) -> Glo
 
 private fun updateProcedural(persist: Boolean, transform: (ProceduralGlassParams) -> ProceduralGlassParams) {
     GlassConfigStore.update(persist) { it.copy(procedural = transform(it.procedural)) }
+}
+
+private fun updateControlLens(persist: Boolean, transform: (ControlLensGlassParams) -> ControlLensGlassParams) {
+    GlassConfigStore.update(persist) { it.copy(controlLens = transform(it.controlLens)) }
 }
 
 private fun formatValue(value: Float, decimals: Int): String {
@@ -292,6 +297,66 @@ fun LiquidGlassConfigScreen() {
                 onChange = { v ->
                     updateGlobal(true) { it.copy(forceProceduralFallback = v) }
                 },
+            )
+
+            preferenceCategory("控件常态双层透镜")
+            glassSwitchRow(
+                title = "启用控件双层渲染",
+                summary = "按钮、顶栏、面板、弹窗、菜单、开关在常态下: 底层玻璃 + 上层透镜",
+                checked = cfg.controlLens.enabled,
+                onChange = { v -> updateControlLens(true) { it.copy(enabled = v) } },
+            )
+            glassSwitchRow(
+                title = "跟随底栏选中透镜参数",
+                summary = "开启后上层透镜直接复用底栏选中透镜的折射/景深/色散参数",
+                checked = cfg.controlLens.followBottomBarLens,
+                onChange = { v -> updateControlLens(true) { it.copy(followBottomBarLens = v) } },
+            )
+            glassSlider(
+                title = "控件透镜模糊半径",
+                value = cfg.controlLens.blurRadiusDp,
+                range = 0f..16f,
+                step = 0.5f,
+                suffix = "dp",
+                decimals = 1,
+                onChange = { v -> updateControlLens(false) { it.copy(blurRadiusDp = v) } },
+            )
+            glassSlider(
+                title = "控件透镜饱和度",
+                value = cfg.controlLens.saturation,
+                range = 0f..3f,
+                step = 0.05f,
+                onChange = { v -> updateControlLens(false) { it.copy(saturation = v) } },
+            )
+            glassSlider(
+                title = "控件透镜折射高度",
+                value = cfg.controlLens.refractionHeightDp,
+                range = 0f..64f,
+                step = 1f,
+                suffix = "dp",
+                decimals = 0,
+                onChange = { v -> updateControlLens(false) { it.copy(refractionHeightDp = v) } },
+            )
+            glassSlider(
+                title = "控件透镜折射强度",
+                value = cfg.controlLens.refractionAmountDp,
+                range = 0f..64f,
+                step = 1f,
+                suffix = "dp",
+                decimals = 0,
+                onChange = { v -> updateControlLens(false) { it.copy(refractionAmountDp = v) } },
+            )
+            glassSwitchRow(
+                title = "控件透镜景深增强",
+                checked = cfg.controlLens.depthEffect,
+                onChange = { v -> updateControlLens(true) { it.copy(depthEffect = v) } },
+            )
+            glassSlider(
+                title = "控件透镜色散",
+                value = cfg.controlLens.chromaticAberration,
+                range = 0f..3f,
+                step = 0.05f,
+                onChange = { v -> updateControlLens(false) { it.copy(chromaticAberration = v) } },
             )
 
             preferenceCategory("底栏 · 几何")

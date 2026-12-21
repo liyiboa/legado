@@ -64,9 +64,42 @@ internal fun Modifier.liquidGlassSurfaceEffect(
     val globalCfg = cfg.global
     val buttonCfg = cfg.button
     val panelCfg = cfg.panel
+    val controlLensCfg = cfg.controlLens
+    val doubleLayer = controlLensCfg.enabled
+    val overlayBlurDp = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensBlurRadiusDp.dp
+    } else {
+        controlLensCfg.blurRadiusDp.dp
+    }
+    val overlaySaturation = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensSaturation
+    } else {
+        controlLensCfg.saturation
+    }
+    val overlayHeightDp = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensRefractionHeightDp.dp
+    } else {
+        controlLensCfg.refractionHeightDp.dp
+    }
+    val overlayAmountDp = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensRefractionAmountDp.dp
+    } else {
+        controlLensCfg.refractionAmountDp.dp
+    }
+    val overlayDepth = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensDepthEffect
+    } else {
+        controlLensCfg.depthEffect
+    }
+    val overlayChromatic = if (controlLensCfg.followBottomBarLens) {
+        cfg.bottomBar.lensChromaticAberration
+    } else {
+        controlLensCfg.chromaticAberration
+    }
     val screenOffset by rememberWindowScreenOffset()
     val supported = isGlassLiquidSupported()
-    val effectLayer = rememberGraphicsLayer()
+    val baseLayer = rememberGraphicsLayer()
+    val lensLayer = rememberGraphicsLayer()
     var selfTopLeftWindow by remember { mutableStateOf<Offset?>(null) }
 
     val base = color.copy(alpha = 1f)
@@ -188,6 +221,7 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                 radii[3] = shape.bottomStart.toPx(s, this).coerceIn(0f, maxR)
             }
 
+            var tintDrawn = false
             if (supported) {
                 val pad = ceil(maxOf(lensAmountPx, blurPx * 2f)).toInt().coerceAtLeast(10)
                 val layerW = ceil(elementSize.width).toInt().coerceAtLeast(1) + pad * 2
@@ -206,16 +240,16 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                     blurSigmaScale = globalCfg.blurSigmaScale,
                 )
                 if (effect != null) {
-                    effectLayer.renderEffect = effect
+                    baseLayer.renderEffect = effect
                     if (canUseCaptured && backdrop != null && selfInScreen != null) {
                         val delta = backdrop.originInScreen!! - selfInScreen
-                        effectLayer.record(IntSize(layerW, layerH)) {
+                        baseLayer.record(IntSize(layerW, layerH)) {
                             translate(pad + delta.x, pad + delta.y) {
                                 drawLayer(backdrop.layer)
                             }
                         }
                     } else {
-                        effectLayer.record(IntSize(layerW, layerH)) {
+                        baseLayer.record(IntSize(layerW, layerH)) {
                             drawRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
@@ -231,14 +265,69 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                             )
                         }
                     }
-                    translate(-pad.toFloat(), -pad.toFloat()) {
-                        drawLayer(effectLayer)
+
+                    // 第二层: 控件常态透镜层 (与底栏选中透镜同一套折射/景深/色散管线)
+                    var lensDrawn = false
+                    if (doubleLayer) {
+                        val overlayBlurPx = overlayBlurDp.toPx()
+                        val overlayHeightPx = overlayHeightDp.toPx()
+                        val overlayAmountPx = overlayAmountDp.toPx()
+                        val overlayPad = ceil(
+                            maxOf(overlayAmountPx, overlayBlurPx * 2f)
+                        ).toInt().coerceAtLeast(10)
+                        val overlayEffect = createLiquidGlassEffect(
+                            widthPx = elementSize.width,
+                            heightPx = elementSize.height,
+                            paddingPx = overlayPad.toFloat(),
+                            cornerRadiiPx = radii,
+                            blurRadiusPx = overlayBlurPx,
+                            saturation = overlaySaturation,
+                            refractionHeightPx = overlayHeightPx,
+                            refractionAmountPx = overlayAmountPx,
+                            depthEffect = overlayDepth,
+                            chromaticAberration = overlayChromatic,
+                            blurSigmaScale = globalCfg.blurSigmaScale,
+                        )
+                        if (overlayEffect != null) {
+                            val lensW = ceil(elementSize.width).toInt().coerceAtLeast(1) + overlayPad * 2
+                            val lensH = ceil(elementSize.height).toInt().coerceAtLeast(1) + overlayPad * 2
+                            lensLayer.renderEffect = overlayEffect
+                            lensLayer.record(IntSize(lensW, lensH)) {
+                                // 底层玻璃输出 + 表面染色作为透镜源, 对齐到透镜层坐标
+                                translate(
+                                    (overlayPad - pad).toFloat(),
+                                    (overlayPad - pad).toFloat(),
+                                ) {
+                                    drawLayer(baseLayer)
+                                }
+                                if (surfaceTint > 0f) {
+                                    drawRect(
+                                        color = base,
+                                        alpha = surfaceTint,
+                                        topLeft = Offset(overlayPad.toFloat(), overlayPad.toFloat()),
+                                        size = elementSize,
+                                    )
+                                }
+                            }
+                            translate(-overlayPad.toFloat(), -overlayPad.toFloat()) {
+                                drawLayer(lensLayer)
+                            }
+                            lensDrawn = true
+                            tintDrawn = true
+                        }
+                    }
+                    if (!lensDrawn) {
+                        translate(-pad.toFloat(), -pad.toFloat()) {
+                            drawLayer(baseLayer)
+                        }
                     }
                 }
             }
 
-            // 表面染色
-            drawPath(path = path, color = base, alpha = surfaceTint)
+            // 表面染色 (双层透镜时已并入透镜源, 不再重复绘制)
+            if (!tintDrawn) {
+                drawPath(path = path, color = base, alpha = surfaceTint)
+            }
             // 1dp 渐变白边 (与悬浮底栏胶囊同一套)
             drawPath(
                 path = path,
