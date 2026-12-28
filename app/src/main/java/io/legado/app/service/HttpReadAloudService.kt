@@ -121,6 +121,9 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private var speechRate: Int = AppConfig.speechRatePlay + 5
     private var downloadTask: Coroutine<*>? = null
+    private var batchJob: Coroutine<*>? = null
+    @Volatile
+    private var batchGeneration = 0L
     private var playIndexJob: Job? = null
     private var playErrorNo = 0
     private val downloadTaskActiveLock = Mutex()
@@ -133,6 +136,8 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onDestroy() {
         super.onDestroy()
+        batchGeneration++
+        batchJob?.cancel()
         downloadTask?.cancel()
         exoPlayer.release()
         cache.release()
@@ -143,24 +148,157 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun play() {
         pageChanged = false
-        exoPlayer.stop()
+        val chapterIndex = readAloudController.chapterIndex.value
+        val paragraphIndex = readAloudController.paragraphIndex.value
+        val expectedKey = mediaKey(chapterIndex, paragraphIndex)
+        val currentMedia = exoPlayer.currentMediaItem
+        val playbackState = exoPlayer.playbackState
+        // 预取列表已自动切到下一段: controller 随后回调 play(), 此时不要 stop/重建,
+        // 直接沿用已经在播的媒体项, 消除段间空档
+        if (currentMedia?.mediaId == expectedKey &&
+            playbackState != Player.STATE_IDLE &&
+            playbackState != Player.STATE_ENDED
+        ) {
+            if (!requestFocus()) return
+            super.play()
+            if (!exoPlayer.isPlaying && !pause) exoPlayer.play()
+            upPlayPos()
+            return
+        }
         if (!requestFocus()) return
         if (currentPlaybackText.isEmpty()) {
             AppLog.putDebug("朗读列表为空")
             readBook?.readAloud()
         } else {
             super.play()
-            if (AppConfig.streamReadAloudAudio) {
-                downloadAndPlayAudiosStream()
-            } else {
-                downloadAndPlayAudios()
-            }
+            startBatchPlayback(chapterIndex, paragraphIndex)
         }
     }
 
     override fun playStop() {
+        batchGeneration++
+        batchJob?.cancel()
+        batchJob = null
         exoPlayer.stop()
         playIndexJob?.cancel()
+    }
+
+    private fun mediaKey(chapterIndex: Int, paragraphIndex: Int): String =
+        "$chapterIndex:$paragraphIndex"
+
+    /**
+     * 在线 TTS 批量预取播放:
+     * 从当前段起把本章后续可朗读段按顺序准备成连续的 ExoPlayer 播放列表 ——
+     * 当前段播放期间后台持续下载/追加下一段, 段末由 ExoPlayer 自动无缝切到下一项,
+     * 不再等 controller 每段回调后重新 stop/下载/准备。
+     */
+    private fun startBatchPlayback(chapterIndex: Int, paragraphIndex: Int) {
+        val httpTts = ReadAloud.httpTTS ?: run {
+            AppLog.put("朗读下载出错\ntts is null")
+            pauseReadAloud()
+            return
+        }
+        val generation = ++batchGeneration
+        batchJob?.cancel()
+        batchJob = null
+        playIndexJob?.cancel()
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+
+        val snapshot = readAloudController.playbackQueue.snapshot
+        val contentList = snapshot.contentList
+        val items = ArrayList<Pair<Int, String>>()
+        if (paragraphIndex in contentList.indices) {
+            val currentText = currentPlaybackText.ifEmpty {
+                val raw = contentList[paragraphIndex]
+                raw.substring(snapshot.paragraphStartPos.coerceIn(0, raw.length))
+            }
+            items += paragraphIndex to currentText
+            for (i in paragraphIndex + 1 until contentList.size) {
+                val text = contentList[i]
+                if (text.matches(AppPattern.notReadAloudRegex)) continue
+                items += i to text
+            }
+        }
+        if (items.isEmpty()) return
+
+        val chapterTitle = textChapter?.title
+        val ttsUrl = httpTts.url
+        val streamMode = AppConfig.streamReadAloudAudio
+        batchJob = execute {
+            downloadTaskActiveLock.withLock {
+                ensureActive()
+                items.forEachIndexed { order, (idx, rawText) ->
+                    ensureActive()
+                    if (generation != batchGeneration) return@withLock
+                    val key = mediaKey(chapterIndex, idx)
+                    val fileName = downloadScheduler.md5SpeakFileName(rawText, chapterTitle, ttsUrl)
+                    val speakText = rawText.replace(AppPattern.notReadAloudRegex, "")
+                    val isCurrent = order == 0
+                    val hasCache = downloadScheduler.hasSpeakFile(fileName)
+                    if (isCurrent && streamMode && !hasCache && speakText.isNotEmpty()) {
+                        // 当前段走流式, 第一段立刻起播; 后续段继续预下载后追加
+                        val factory = createDataSourceFactory(httpTts, speakText)
+                        lifecycleScope.launch(Main) {
+                            if (generation != batchGeneration) return@launch
+                            exoPlayer.addMediaSource(
+                                createStreamingMediaSource(factory, fileName, key)
+                            )
+                        }
+                        return@forEachIndexed
+                    }
+                    try {
+                        if (speakText.isEmpty()) {
+                            AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$rawText")
+                            downloadScheduler.createSilentSound(fileName)
+                        } else if (!hasCache) {
+                            val input = downloadScheduler.getSpeakStream(
+                                httpTts, speakText, currentCoroutineContext()
+                            )
+                            if (input != null) {
+                                downloadScheduler.createSpeakFile(fileName, input)
+                            } else {
+                                downloadScheduler.createSilentSound(fileName)
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.put("朗读下载出错\n${e.localizedMessage}", e, true)
+                        if (isCurrent) {
+                            lifecycleScope.launch(Main) {
+                                if (generation == batchGeneration) pauseReadAloud()
+                            }
+                        }
+                        return@withLock
+                    }
+                    if (generation != batchGeneration) return@withLock
+                    val file = File(downloadScheduler.getSpeakFilePath(fileName))
+                    lifecycleScope.launch(Main) {
+                        if (generation != batchGeneration) return@launch
+                        val mediaItem = MediaItem.Builder()
+                            .setUri(Uri.fromFile(file))
+                            .setMediaId(key)
+                            .build()
+                        exoPlayer.addMediaItem(mediaItem)
+                    }
+                }
+            }
+        }.onError {
+            AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
+        }
+    }
+
+    private fun createStreamingMediaSource(
+        factory: DataSource.Factory,
+        uri: String,
+        mediaId: String,
+    ): MediaSource {
+        val item = MediaItem.Builder().setUri(uri).setMediaId(mediaId).build()
+        return DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(factory)
+            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            .createMediaSource(item)
     }
 
     private fun updateNextPos(token: Long) {
@@ -317,18 +455,26 @@ class HttpReadAloudService : BaseReadAloudService(),
         playIndexJob = lifecycleScope.launch {
             // 一次取快照: 本协程按当前段时长逐字上报, 逐次重读队列会跨段/跨章取到混合值
             val playback = readAloudController.playbackQueue.snapshot
-            if (exoPlayer.duration <= 0) {
-                return@launch
-            }
             val speakTextLength = playback.currentParagraph()?.length ?: 0
             if (speakTextLength <= 0) {
+                return@launch
+            }
+            val token = currentPlaybackToken
+            // 预取列表自动切段时下一项可能还没探明时长, 短暂等待而不是直接放弃进度上报
+            var retry = 0
+            while (exoPlayer.duration <= 0 && retry++ < 20) {
+                if (token != currentPlaybackToken) return@launch
+                delay(50)
+            }
+            if (exoPlayer.duration <= 0) {
                 return@launch
             }
             val sleep = exoPlayer.duration / speakTextLength
             val start = speakTextLength * exoPlayer.currentPosition / exoPlayer.duration
             for (i in start..speakTextLength.toLong()) {
+                if (token != currentPlaybackToken) return@launch
                 // 播放器无字级回调, 按已播时长折算段内偏移; 位置合成与发布只在共享层做一份
-                readAloudController.reportEngineRangeStart(currentPlaybackToken, i.toInt())
+                readAloudController.reportEngineRangeStart(token, i.toInt())
                 delay(sleep)
             }
         }
@@ -338,14 +484,16 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 更新朗读速度
      */
     override fun upSpeechRate(reset: Boolean) {
-        downloadTask?.cancel()
-        exoPlayer.stop()
         speechRate = AppConfig.speechRatePlay + 5
         downloadScheduler.speechRate = speechRate
-        if (AppConfig.streamReadAloudAudio) {
-            downloadAndPlayAudiosStream()
-        } else {
-            downloadAndPlayAudios()
+        if (readAloudController.state.value == ReadAloudControllerShared.ReadAloudState.PLAYING &&
+            currentPlaybackText.isNotEmpty()
+        ) {
+            // 语速变了缓存文件名(含语速哈希)也变了: 从当前段重建预取播放列表
+            startBatchPlayback(
+                readAloudController.chapterIndex.value,
+                readAloudController.paragraphIndex.value,
+            )
         }
     }
 
@@ -368,12 +516,11 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
 
             Player.STATE_ENDED -> {
-                // 只接受媒体项携带的 controller token；旧 playlist 的迟到 ENDED 无权推进新队列。
-                val token = exoPlayer.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+                // 整个预取列表播完: 由 controller 推进到下一段/下一章并重建列表;
+                // 段间切换走 onMediaItemTransition(AUTO), 不经过这里
+                val token = currentPlaybackToken
                 playErrorNo = 0
                 updateNextPos(token)
-                exoPlayer.stop()
-                exoPlayer.clearMediaItems()
             }
         }
     }
@@ -398,9 +545,11 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             playErrorNo = 0
+            // 预取列表自动切到下一段: 用当前 controller 令牌推进一段,
+            // 随后 play() 命中当前媒体项而不再 stop/重建, 实现无缝衔接
+            updateNextPos(currentPlaybackToken)
+            upPlayPos()
         }
-        updateNextPos(mediaItem?.mediaId?.toLongOrNull() ?: return)
-        upPlayPos()
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -416,15 +565,8 @@ class HttpReadAloudService : BaseReadAloudService(),
             AppLog.put("朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})", error)
             pauseReadAloud()
         } else {
-            if (exoPlayer.hasNextMediaItem()) {
-                exoPlayer.seekToNextMediaItem()
-                exoPlayer.prepare()
-            } else {
-                val token = exoPlayer.currentMediaItem?.mediaId?.toLongOrNull()
-                    ?: currentPlaybackToken
-                exoPlayer.clearMediaItems()
-                updateNextPos(token)
-            }
+            // 跳过出错段: 交给 controller 推进到下一段并重建/命中预取列表
+            updateNextPos(currentPlaybackToken)
         }
     }
 
