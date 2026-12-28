@@ -31,9 +31,8 @@ fun ReadLayoutConfigDialogHost(
         properties = AppDialogSizes.properties(),
     ) {
         AppTheme {
-            // 原版 BaseDialogFragment: 0.9 宽居中 + filletBackground 8dp 圆角
+            // 与全应用统一的液态玻璃面板同源 (fillet / bottomBackground 同值)
             AppDialogSurface(
-                color = AppTheme.colors.background,
                 modifier = Modifier.appDialogSize(),
             ) {
                 ReadLayoutConfigContent()

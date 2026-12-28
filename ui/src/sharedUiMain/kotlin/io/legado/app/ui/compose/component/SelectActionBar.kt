@@ -27,6 +27,7 @@ import io.legado.app.ui.compose.platform.LocalThemeStoreProvider
 import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.liquidGlass
 import legado.ui.generated.resources.Res
@@ -74,11 +75,15 @@ fun SelectActionBar(
                 if (eInk) {
                     Modifier.background(if (hasBgImage) Color.Transparent else colors.bottomBackground)
                 } else {
+                    val glassCfg = GlassConfigStore.config.panel
                     Modifier.liquidGlass(
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        shape = RoundedCornerShape(
+                            topStart = glassCfg.cornerRadiusDp.dp,
+                            topEnd = glassCfg.cornerRadiusDp.dp,
+                        ),
                         color = colors.bottomBackground,
-                        elevation = 14.dp,
-                        alpha = 0.86f,
+                        elevation = glassCfg.defaultElevationDp.dp,
+                        alpha = glassCfg.defaultAlpha,
                     )
                 }
             )

@@ -339,14 +339,15 @@ fun AppDialog(
 @Composable
 fun AppDialogSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape? = null,
     color: Color = AppTheme.colors.fillet,
     content: @Composable () -> Unit,
 ) {
     val panelCfg = GlassConfigStore.config.panel
+    val resolvedShape = shape ?: RoundedCornerShape(panelCfg.cornerRadiusDp.dp)
     LiquidGlassSurface(
         modifier = modifier,
-        shape = shape,
+        shape = resolvedShape,
         color = color,
         elevation = panelCfg.dialogElevationDp.dp,
         alpha = panelCfg.dialogAlpha,
@@ -466,11 +467,11 @@ fun AppSheetSurface(
     val tokens = AppTheme.DesignTokens
     val expand = LocalSheetExpandFraction.current
     val topOverlap = LocalSheetTopOverlap.current
-    val sheetShape = RoundedCornerShape(
-        topStart = 28.dp * (1f - expand),
-        topEnd = 28.dp * (1f - expand),
-    )
     val panelCfg = GlassConfigStore.config.panel
+    val sheetShape = RoundedCornerShape(
+        topStart = panelCfg.cornerRadiusDp.dp * (1f - expand),
+        topEnd = panelCfg.cornerRadiusDp.dp * (1f - expand),
+    )
     LiquidGlassSurface(
         modifier = modifier,
         shape = sheetShape,

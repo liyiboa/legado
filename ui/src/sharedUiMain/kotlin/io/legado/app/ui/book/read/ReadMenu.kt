@@ -129,6 +129,7 @@ import io.legado.app.ui.compose.platform.rememberString
 import io.legado.app.ui.compose.platform.syncGetString
 import io.legado.app.ui.compose.theme.AppTheme
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.liquidGlass
 import io.legado.app.ui.root.AppNavigator
@@ -818,7 +819,12 @@ private fun ReadMenuTopBar(state: ReadMenuState) {
     val topBg = palette.surface
     val topText = palette.onSurface
     val chapterText = palette.secondaryText
-    val topBarShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+    // 与主界面/弹窗统一的面板玻璃参数 (圆角/高度/透明度全部读配置)
+    val glassCfg = GlassConfigStore.config.panel
+    val topBarShape = RoundedCornerShape(
+        bottomStart = glassCfg.cornerRadiusDp.dp,
+        bottomEnd = glassCfg.cornerRadiusDp.dp,
+    )
     val topBarDark = topBg.luminance() < 0.5f
     Column(
         Modifier
@@ -832,8 +838,8 @@ private fun ReadMenuTopBar(state: ReadMenuState) {
                     Modifier.liquidGlass(
                         shape = topBarShape,
                         color = topBg,
-                        elevation = 8.dp,
-                        alpha = 0.88f,
+                        elevation = glassCfg.defaultElevationDp.dp,
+                        alpha = glassCfg.defaultAlpha,
                         isDarkGlass = topBarDark,
                     )
                 }
@@ -1209,7 +1215,11 @@ private fun ReadMenuBottom(state: ReadMenuState) {
         // 先翻转 180° 加阴影再翻回, 阴影即投射到屏幕底部外侧的上方。
         // 注: 桌面端(Skiko) spot 阴影方向不随 layer 翻转反转, 底栏阴影偏淡属平台渲染行为, 非代码错误
         // shadow API, 保持与顶栏同源实现 (2026-08-06)。
-        val bottomBarShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val glassCfg = GlassConfigStore.config.panel
+        val bottomBarShape = RoundedCornerShape(
+            topStart = glassCfg.cornerRadiusDp.dp,
+            topEnd = glassCfg.cornerRadiusDp.dp,
+        )
         val bottomBarDark = bg.luminance() < 0.5f
         Column(
             Modifier
@@ -1222,8 +1232,8 @@ private fun ReadMenuBottom(state: ReadMenuState) {
                         Modifier.liquidGlass(
                             shape = bottomBarShape,
                             color = bg,
-                            elevation = 10.dp,
-                            alpha = 0.88f,
+                            elevation = glassCfg.defaultElevationDp.dp,
+                            alpha = glassCfg.defaultAlpha,
                             isDarkGlass = bottomBarDark,
                         )
                     }
@@ -1353,6 +1363,7 @@ fun ReadMenuFab(
 ) {
     val eInk = LocalEInk.current
     val fabDark = bg.luminance() < 0.5f
+    val glassCfg = GlassConfigStore.config.panel
     Box(
         modifier
             .padding(DesignTokens.spacingLg)
@@ -1364,8 +1375,8 @@ fun ReadMenuFab(
                     Modifier.liquidGlass(
                         shape = CircleShape,
                         color = bg,
-                        elevation = 10.dp,
-                        alpha = 0.88f,
+                        elevation = glassCfg.defaultElevationDp.dp,
+                        alpha = glassCfg.defaultAlpha,
                         isDarkGlass = fabDark,
                     )
                 }

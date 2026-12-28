@@ -85,6 +85,7 @@ import io.legado.app.ui.compose.component.fastScrollPlatform
 import io.legado.app.ui.compose.platform.LocalOverlayTopInset
 import io.legado.app.ui.compose.platform.OverlayInsetGap
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.liquidGlass
 import legado.ui.generated.resources.Res
 import legado.ui.generated.resources.back
@@ -110,10 +111,10 @@ import kotlin.math.roundToInt
 // AndroidComposeView 而非 TextView, 拿不到那套, 故自绘对齐其规格。
 // 唯一按用户指定偏离 miuix: 阴影 8dp (miuix card_elevation 9dp), 背景走动态主题底栏色。
 // 文本工具条圆角: 原版 dialog_corner_radius 13.09dp 按统一令牌归整为 shapeMd (12dp, arco_radius_md)
-private val ToolbarShape = RoundedCornerShape(20.dp)
+private val ToolbarShape = RoundedCornerShape(24.dp)
 private val ToolbarHeight = 50.dp // floating_toolbar_height
 private val ToolbarTextSize = 16.sp // floating_toolbar_text_size
-private val ToolbarElevation = 8.dp // 用户指定 (miuix card_elevation 9dp)
+private val ToolbarElevation = 10.dp // 统一液态玻璃投影高度
 private val ToolbarSelectionGap = 18.dp // floating_toolbar_vertical_margin
 private val ToolbarScreenMargin = 12.dp // floating_toolbar_min_horizontal_margin
 
@@ -992,7 +993,7 @@ private fun ToolbarSurface(
                         shape = ToolbarShape,
                         color = AppTheme.colors.bottomBackground,
                         elevation = ToolbarElevation,
-                        alpha = 0.88f,
+                        alpha = GlassConfigStore.config.panel.defaultAlpha,
                     )
                 }
             ),

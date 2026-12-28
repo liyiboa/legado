@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.LocalEInk
 import io.legado.app.ui.compose.theme.liquidGlass
 
@@ -59,11 +60,12 @@ fun MainNavRail(
                     if (eInk) {
                         Modifier
                     } else {
+                        val glassCfg = GlassConfigStore.config.panel
                         Modifier.liquidGlass(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(glassCfg.cornerRadiusDp.dp),
                             color = AppTheme.colors.bottomBackground,
-                            elevation = 12.dp,
-                            alpha = 0.82f,
+                            elevation = glassCfg.defaultElevationDp.dp,
+                            alpha = glassCfg.defaultAlpha,
                         )
                     }
                 )

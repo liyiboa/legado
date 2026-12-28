@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.ui.compose.theme.AppTheme.DesignTokens
+import io.legado.app.ui.compose.theme.GlassConfigStore
 import io.legado.app.ui.compose.theme.liquidGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,8 +118,8 @@ fun UiToastHost(
                         .liquidGlass(
                             shape = RoundedCornerShape(percent = 50),
                             color = Color(0xFF1C1C1F),
-                            elevation = 10.dp,
-                            alpha = 0.80f,
+                            elevation = GlassConfigStore.config.panel.defaultElevationDp.dp,
+                            alpha = GlassConfigStore.config.panel.defaultAlpha,
                             isDarkGlass = true,
                         )
                         .padding(horizontal = DesignTokens.spacingLg, vertical = 10.dp),

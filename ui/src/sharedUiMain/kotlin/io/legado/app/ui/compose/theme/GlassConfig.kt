@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class LiquidGlassConfig(
-    val version: Int = 1,
+    val version: Int = 2,
     val global: GlobalGlassParams = GlobalGlassParams(),
     val procedural: ProceduralGlassParams = ProceduralGlassParams(),
     val bottomBar: BottomBarGlassParams = BottomBarGlassParams(),
@@ -208,25 +208,26 @@ data class ButtonGlassParams(
 @Serializable
 data class PanelGlassParams(
     val cornerRadiusDp: Float = 24f,
-    val defaultElevationDp: Float = 14f,
-    val defaultAlpha: Float = 0.72f,
+    // 默认与主界面按钮/底栏同源: 10dp 高度 + 0.58 透明度 + 40% 表面染色 + 同款合成底图混合
+    val defaultElevationDp: Float = 10f,
+    val defaultAlpha: Float = 0.58f,
     val refractionHeightDp: Float = 24f,
     val refractionAmountDp: Float = 24f,
     val blurRadiusDp: Float = 4f,
     val saturation: Float = 1.5f,
     val chromaticAberration: Float = 0f,
     val depthEffect: Boolean = false,
-    val surfaceTintScale: Float = 0.35f,
-    val surfaceTintMax: Float = 0.34f,
-    val baseAlphaScale: Float = 0.92f,
-    val baseAlphaMin: Float = 0.42f,
-    val baseAlphaMax: Float = 0.92f,
-    val topMixDark: Float = 0.10f,
-    val topMixLight: Float = 0.30f,
+    val surfaceTintScale: Float = 1f,
+    val surfaceTintMax: Float = 0.40f,
+    val baseAlphaScale: Float = 0.72f,
+    val baseAlphaMin: Float = 0.36f,
+    val baseAlphaMax: Float = 0.72f,
+    val topMixDark: Float = 0.18f,
+    val topMixLight: Float = 0.42f,
     val midMixDark: Float = 0.05f,
     val midMixLight: Float = 0f,
-    val bottomMixDark: Float = 0.22f,
-    val bottomMixLight: Float = 0.08f,
+    val bottomMixDark: Float = 0.30f,
+    val bottomMixLight: Float = 0.12f,
     val shadowAmbientAlphaDark: Float = 0.28f,
     val shadowAmbientAlphaLight: Float = 0.16f,
     val shadowSpotAlphaDark: Float = 0.36f,
@@ -237,18 +238,18 @@ data class PanelGlassParams(
     val rimBottomAlphaDark: Float = 0.03f,
     val rimBottomAlphaLight: Float = 0.10f,
     // 弹窗 / 底部弹层覆盖值
-    val dialogElevationDp: Float = 14f,
-    val dialogAlpha: Float = 0.68f,
-    val sheetElevationDp: Float = 16f,
-    val sheetAlpha: Float = 0.70f,
+    val dialogElevationDp: Float = 10f,
+    val dialogAlpha: Float = 0.58f,
+    val sheetElevationDp: Float = 10f,
+    val sheetAlpha: Float = 0.58f,
 )
 
 /** 下拉菜单（透明合成底图 + 边缘折射）。 */
 @Serializable
 data class MenuGlassParams(
-    val cornerRadiusDp: Float = 20f,
-    val elevationDp: Float = 12f,
-    val alpha: Float = 0.55f,
+    val cornerRadiusDp: Float = 24f,
+    val elevationDp: Float = 10f,
+    val alpha: Float = 0.58f,
 )
 
 /** 按钮 / 面板 / 菜单 / 开关等控件的常态双层透镜层参数。 */
@@ -362,7 +363,11 @@ object GlassConfigStore {
         runCatching {
             if (BackupFileOps.exists(path)) {
                 val text = BackupFileOps.readText(path)
-                _config = json.decodeFromString<LiquidGlassConfig>(text).normalized()
+                val decoded = json.decodeFromString<LiquidGlassConfig>(text)
+                _config = migrate(decoded).normalized()
+                if (decoded.version < LiquidGlassConfig().version) {
+                    runCatching { BackupFileOps.writeText(path, prettyJson(_config)) }
+                }
                 _loadError = null
             } else {
                 _config = LiquidGlassConfig()
@@ -408,7 +413,7 @@ object GlassConfigStore {
         val path = filePath ?: return false
         return runCatching {
             if (BackupFileOps.exists(path)) {
-                _config = json.decodeFromString<LiquidGlassConfig>(BackupFileOps.readText(path)).normalized()
+                _config = decodeConfig(BackupFileOps.readText(path))
             } else {
                 _config = LiquidGlassConfig()
                 BackupFileOps.writeText(path, prettyJson(_config))
@@ -425,7 +430,7 @@ object GlassConfigStore {
 
     /** 导入 JSON 文本，成功后写盘并立即生效。 */
     fun importJson(text: String): Boolean = runCatching {
-        val parsed = json.decodeFromString<LiquidGlassConfig>(text).normalized()
+        val parsed = decodeConfig(text)
         _config = parsed
         _loadError = null
         save()
@@ -435,6 +440,48 @@ object GlassConfigStore {
     }.getOrDefault(false)
 
     private fun prettyJson(value: LiquidGlassConfig): String = json.encodeToString(value)
+
+    private fun decodeConfig(text: String): LiquidGlassConfig =
+        migrate(json.decodeFromString<LiquidGlassConfig>(text)).normalized()
+
+    /**
+     * v1 → v2: 面板/菜单默认参数对齐主界面按钮玻璃 (10dp/0.58/40% 染色/同款合成底图混色)。
+     * 只替换仍停留在旧默认值的字段, 用户手动改过的字段保留原值。
+     */
+    private fun migrate(cfg: LiquidGlassConfig): LiquidGlassConfig {
+        if (cfg.version >= 2) return cfg
+        val p = cfg.panel
+        val np = PanelGlassParams()
+        val migratedPanel = p.copy(
+            defaultElevationDp = if (p.defaultElevationDp == 14f) np.defaultElevationDp else p.defaultElevationDp,
+            defaultAlpha = if (p.defaultAlpha == 0.72f) np.defaultAlpha else p.defaultAlpha,
+            surfaceTintScale = if (p.surfaceTintScale == 0.35f) np.surfaceTintScale else p.surfaceTintScale,
+            surfaceTintMax = if (p.surfaceTintMax == 0.34f) np.surfaceTintMax else p.surfaceTintMax,
+            baseAlphaScale = if (p.baseAlphaScale == 0.92f) np.baseAlphaScale else p.baseAlphaScale,
+            baseAlphaMin = if (p.baseAlphaMin == 0.42f) np.baseAlphaMin else p.baseAlphaMin,
+            baseAlphaMax = if (p.baseAlphaMax == 0.92f) np.baseAlphaMax else p.baseAlphaMax,
+            topMixDark = if (p.topMixDark == 0.10f) np.topMixDark else p.topMixDark,
+            topMixLight = if (p.topMixLight == 0.30f) np.topMixLight else p.topMixLight,
+            bottomMixDark = if (p.bottomMixDark == 0.22f) np.bottomMixDark else p.bottomMixDark,
+            bottomMixLight = if (p.bottomMixLight == 0.08f) np.bottomMixLight else p.bottomMixLight,
+            dialogElevationDp = if (p.dialogElevationDp == 14f) np.dialogElevationDp else p.dialogElevationDp,
+            dialogAlpha = if (p.dialogAlpha == 0.68f) np.dialogAlpha else p.dialogAlpha,
+            sheetElevationDp = if (p.sheetElevationDp == 16f) np.sheetElevationDp else p.sheetElevationDp,
+            sheetAlpha = if (p.sheetAlpha == 0.70f) np.sheetAlpha else p.sheetAlpha,
+        )
+        val m = cfg.menu
+        val nm = MenuGlassParams()
+        val migratedMenu = m.copy(
+            cornerRadiusDp = if (m.cornerRadiusDp == 20f) nm.cornerRadiusDp else m.cornerRadiusDp,
+            elevationDp = if (m.elevationDp == 12f) nm.elevationDp else m.elevationDp,
+            alpha = if (m.alpha == 0.55f) nm.alpha else m.alpha,
+        )
+        return cfg.copy(
+            version = 2,
+            panel = migratedPanel,
+            menu = migratedMenu,
+        )
+    }
 
     private fun LiquidGlassConfig.normalized(): LiquidGlassConfig = copy(
         bottomBar = bottomBar.let { b ->
