@@ -20,6 +20,7 @@ import io.legado.app.ui.book.read.page.ReadViewComposable
 import io.legado.app.ui.book.read.page.SelectionGeometry
 import io.legado.app.ui.book.read.page.rememberReaderTextMeasurer
 import io.legado.app.ui.compose.theme.AppTheme
+import io.legado.app.ui.compose.theme.LiquidGlassBackdrop
 import io.legado.app.ui.compose.theme.LocalLiquidGlassBackdrop
 import io.legado.app.ui.compose.theme.captureLiquidGlassBackdrop
 import io.legado.app.ui.compose.theme.rememberLiquidGlassBackdrop
@@ -119,6 +120,7 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onTextAreaMeasured: ((IntSize) -> Unit)? = null,
+    externalBackdrop: LiquidGlassBackdrop? = null,
 ) {
     val batteryLevel by state.batteryLevel.collectAsState()
     val clockText by state.clockText.collectAsState()
@@ -126,7 +128,9 @@ fun ReaderScreen(
     // 必须共用同一实例，否则各带一份 LRU，预热暖的不是绘制取的那份
     val readerTextMeasurer = rememberReaderTextMeasurer()
     // 阅读正文真实采集层: 供阅读菜单/悬浮按钮的玻璃采样真实页面内容
-    val readBackdrop = rememberLiquidGlassBackdrop()
+    // (调用方 ReaderRoute 也可传入同一实例, 供二级菜单捕获页面快照)
+    val fallbackBackdrop = rememberLiquidGlassBackdrop()
+    val readBackdrop = externalBackdrop ?: fallbackBackdrop
     Box(
         modifier
             .fillMaxSize()

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -98,6 +100,9 @@ import io.legado.app.ui.book.read.page.entities.PageDirectionShared
 import io.legado.app.ui.book.read.page.turnPage
 import io.legado.app.ui.compose.component.AlertButton
 import io.legado.app.ui.compose.component.AppAlertDialog
+import io.legado.app.ui.compose.theme.GlassBitmapBackdrop
+import io.legado.app.ui.compose.theme.LocalGlassBitmapBackdrop
+import io.legado.app.ui.compose.theme.rememberLiquidGlassBackdrop
 import io.legado.app.ui.compose.platform.AppBackHandler
 import io.legado.app.ui.compose.platform.AppShortcutHandler
 import io.legado.app.ui.compose.platform.KeyRepeatPolicy
@@ -121,6 +126,7 @@ import io.legado.app.ui.root.asBook
 import io.legado.app.ui.root.contentKey
 import io.legado.app.ui.root.toRouteRef
 import io.legado.app.ui.widget.dialog.HelpDialog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import legado.ui.generated.resources.Res
@@ -158,6 +164,8 @@ fun ReaderRoute(
     val route = entry.route as AppRoute.Reader
     // asBook() 每次 copy() 新实例, remember(route) 固定后 LaunchedEffect(book) 只在换路由时重启
     val book = remember(route) { route.book.asBook() }
+    // 阅读正文真实采集层: 既给阅读菜单采样, 也在打开二级菜单时截成位图供独立窗口折射
+    val pageGlassBackdrop = rememberLiquidGlassBackdrop()
     val provider = requireNotNull(ReaderPlatformProviders.getOrNull()) {
         "ReaderPlatformProvider must be registered before opening ReaderRoute"
     }
@@ -600,6 +608,7 @@ fun ReaderRoute(
     ReaderScreen(
         state = state,
         actions = actions,
+        externalBackdrop = pageGlassBackdrop,
         // 按控制器重启: 换绑后不能沿用旧捕获里的菜单状态 (旧宿主的控制器)
         modifier = Modifier.pointerInput(menuController) {
             awaitPointerEventScope {
@@ -826,6 +835,36 @@ fun ReaderRoute(
 
     // region 对话框渲染 (书签/正文编辑/日志, 由 AndroidReaderMenuState 触发)
     val dialogSlot by screenModel.dialogSlot.collectAsState()
+    // 独立 Dialog 窗口不能直接采样主窗口 RenderNode (跨窗口采样会崩), 但纯渐变底图又看不出
+    // 折射/扭曲。打开二级菜单时把阅读正文采集层截成位图传进 Dialog 作为玻璃底图,
+    // 这样界面/设置/朗读等二级菜单也会呈现真实的页面内容折射。
+    var dialogBitmapBackdrop by remember { mutableStateOf<GlassBitmapBackdrop?>(null) }
+    LaunchedEffect(dialogSlot?.token) {
+        val token = dialogSlot?.token
+        if (token == null) {
+            dialogBitmapBackdrop = null
+            return@LaunchedEffect
+        }
+        pageGlassBackdrop.acquire()
+        try {
+            // 至少等两帧: 获取消费方后采集层完成一帧录制, 再取位图
+            withFrameNanos { }
+            withFrameNanos { }
+            val origin = pageGlassBackdrop.originInScreen
+            if (origin != null) {
+                dialogBitmapBackdrop = GlassBitmapBackdrop(
+                    image = pageGlassBackdrop.layer.toImageBitmap(),
+                    originInScreen = origin,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            dialogBitmapBackdrop = null
+        } finally {
+            pageGlassBackdrop.release()
+        }
+    }
     // 谁进谁出: 面板切走时新对话框立即组合, 旧面板保持组合一个出场时长 (期间面板按
     // dismissed 播滑出, 到点自动移除), 对照原版对话框 dismiss 滑出 + 新旧并行的观感。
     // 父层变换对独立窗口无视觉, 进出淡入淡出仅作组合驻留计时, 时长与面板滑出同源。
@@ -833,6 +872,7 @@ fun ReaderRoute(
     val dialogExitMillis = remember {
         PlatformCapabilityProviders.get().dialogTransitionSpec.exitDurationMillis
     }
+    CompositionLocalProvider(LocalGlassBitmapBackdrop provides dialogBitmapBackdrop) {
     AnimatedContent(
         targetState = dialogSlot,
         transitionSpec = {
@@ -1335,6 +1375,7 @@ fun ReaderRoute(
         }
 
         }
+    }
     }
     // endregion
 

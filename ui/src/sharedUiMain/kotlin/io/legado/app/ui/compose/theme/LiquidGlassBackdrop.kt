@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -53,6 +54,19 @@ class LiquidGlassBackdrop internal constructor(
 
 /** 当前组合可用的液态玻璃背景源 (由根页面或阅读页提供); null 时玻璃组件走程序化兜底。 */
 val LocalLiquidGlassBackdrop = compositionLocalOf<LiquidGlassBackdrop?> { null }
+
+/**
+ * 跨窗口玻璃可用的页面快照 (主窗口内容转成位图后传入独立 Dialog 窗口)。
+ *
+ * Dialog 窗口不能直接采样主窗口 RenderNode (会触发 native 崩溃); 把主窗口阅读内容
+ * 截成 ImageBitmap 后在窗口内绘制, 既安全又能让弹窗/二级菜单呈现真实的折射与扭曲。
+ */
+class GlassBitmapBackdrop(
+    val image: ImageBitmap,
+    val originInScreen: Offset,
+)
+
+val LocalGlassBitmapBackdrop = compositionLocalOf<GlassBitmapBackdrop?> { null }
 
 @Composable
 fun rememberLiquidGlassBackdrop(): LiquidGlassBackdrop {

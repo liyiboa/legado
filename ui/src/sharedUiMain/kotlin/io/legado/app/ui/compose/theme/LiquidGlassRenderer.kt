@@ -97,6 +97,7 @@ internal fun Modifier.liquidGlassSurfaceEffect(
         controlLensCfg.chromaticAberration
     }
     val screenOffset by rememberWindowScreenOffset()
+    val bitmapBackdrop = LocalGlassBitmapBackdrop.current
     val supported = isGlassLiquidSupported()
     val baseLayer = rememberGraphicsLayer()
     val lensLayer = rememberGraphicsLayer()
@@ -249,20 +250,33 @@ internal fun Modifier.liquidGlassSurfaceEffect(
                             }
                         }
                     } else {
-                        baseLayer.record(IntSize(layerW, layerH)) {
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        topColor.copy(alpha = baseAlpha),
-                                        midColor.copy(alpha = baseAlpha),
-                                        bottomColor.copy(alpha = baseAlpha),
+                        val bitmap = bitmapBackdrop
+                        if (bitmap != null && selfInScreen != null) {
+                            // 独立窗口弹窗/二级菜单: 绘制打开时捕获的主窗口页面快照,
+                            // 让透镜有真实内容可折射扭曲 (跨窗口直接采样 RenderNode 会崩)
+                            val delta = bitmap.originInScreen - selfInScreen
+                            baseLayer.record(IntSize(layerW, layerH)) {
+                                drawImage(
+                                    image = bitmap.image,
+                                    topLeft = Offset(pad + delta.x, pad + delta.y),
+                                )
+                            }
+                        } else {
+                            baseLayer.record(IntSize(layerW, layerH)) {
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            topColor.copy(alpha = baseAlpha),
+                                            midColor.copy(alpha = baseAlpha),
+                                            bottomColor.copy(alpha = baseAlpha),
+                                        ),
+                                        start = Offset(pad.toFloat(), pad.toFloat()),
+                                        end = Offset(pad + elementSize.width, pad + elementSize.height),
                                     ),
-                                    start = Offset(pad.toFloat(), pad.toFloat()),
-                                    end = Offset(pad + elementSize.width, pad + elementSize.height),
-                                ),
-                                topLeft = Offset(pad.toFloat(), pad.toFloat()),
-                                size = elementSize,
-                            )
+                                    topLeft = Offset(pad.toFloat(), pad.toFloat()),
+                                    size = elementSize,
+                                )
+                            }
                         }
                     }
 
